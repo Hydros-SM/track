@@ -253,6 +253,14 @@ input.short { width: 90px; }
 .stream { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; min-width: 0; }
 input[type="color"] { padding: 4px; width: 100%; }
 
+.inline { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sites-map.tall { height: 460px; }
+.player { display: flex; align-items: center; gap: 14px; }
+.player input { flex: 1; padding: 0; border: 0; accent-color: var(--accent); }
+.player b { min-width: 150px; text-align: right; }
+.steps { padding-left: 20px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.copy { display: block; width: 100%; margin-top: 6px; font-size: 12.5px; }
+
 /* ── Прочее ──────────────────────────────── */
 .violation { display: flex; gap: 14px; align-items: flex-start; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); border-left: 6px solid var(--tone, var(--bad)); }
 .violation > div { flex: 1; min-width: 0; }

@@ -3,13 +3,13 @@
 // Ядро: вход, навигация, общие события и обновление экрана
 const App = (() => {
   const { $, html, set, icon } = UI;
-  const MODULES = [Driver, Dispatcher, Sites, Waste, Manager, Admin];
+  const MODULES = [Driver, Dispatcher, Sites, Waste, Tracks, Manager, Admin];
   const VIEWS = Object.assign({}, ...MODULES.map(m => m.views));
   const ROLE_VIEWS = {
     driver: Driver.views,
-    dispatcher: { ...Dispatcher.views, ...Sites.views, ...Waste.views },
-    manager: Manager.views,
-    admin: { ...Admin.views, ...Sites.views, ...Waste.views }
+    dispatcher: { ...Dispatcher.views, ...Tracks.views, ...Sites.views, ...Waste.views },
+    manager: { ...Manager.views, ...Tracks.views },
+    admin: { ...Admin.views, ...Tracks.views, ...Sites.views, ...Waste.views }
   };
 
   let user = null;
@@ -123,11 +123,14 @@ const App = (() => {
       const next = order.sites.map(id => visits.find(x => x.siteId === id)).find(x => x && x.status === 'pending');
       const site = next && Data.getSiteById(next.siteId);
       if (!site) return;
-      Data.updateVehicle(v.id, {
+      const moved = {
         lat: v.lat + (site.lat - v.lat) * 0.08 + (Math.random() - 0.5) * 0.0002,
         lng: v.lng + (site.lng - v.lng) * 0.08 + (Math.random() - 0.5) * 0.0002,
-        speed: Math.round(20 + Math.random() * 20), status: 'en_route', lastGpsAt: new Date().toISOString()
-      });
+        speed: Math.round(20 + Math.random() * 20)
+      };
+      const at = new Date().toISOString();
+      Data.updateVehicle(v.id, { ...moved, status: 'en_route', lastGpsAt: at });
+      Data.addTrackPoint({ vehicleId: v.id, at, ...moved });
     });
   }
 
@@ -170,7 +173,7 @@ const App = (() => {
     UI.initTheme();
     UI.hydrateIcons();
     Data.init();
-    [Dispatcher, Sites, Manager, Admin].forEach(m => m.init());
+    [Dispatcher, Sites, Tracks, Manager, Admin].forEach(m => m.init());
 
     document.addEventListener('click', e => {
       const el = e.target.closest('[data-action]');

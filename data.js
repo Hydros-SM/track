@@ -12,7 +12,10 @@ const DB_KEYS = {
   TYPES: 'tbo_waste_types',
   DUMPS: 'tbo_dumpsites',
   STREAMS: 'tbo_site_containers', // контейнеры площадки: по строке на тип отходов
-  HISTORY: 'tbo_vehicle_history'
+  HISTORY: 'tbo_vehicle_history',
+  DEVICES: 'tbo_gps_devices',
+  SETTINGS: 'tbo_settings',
+  TRACK: 'tbo_track' // только демо: в облаке точки читаются по запросу
 };
 
 const DEFAULT_WASTE_TYPES = [
@@ -286,6 +289,28 @@ const Data = {
   deleteDumpsite(id) { this._remove(DB_KEYS.DUMPS, id); },
   getVehicleHistory() { return this._get(DB_KEYS.HISTORY); },
 
+  // GPS: устройства, часы записи и треки
+  getGpsDevices() { return this._get(DB_KEYS.DEVICES); },
+  getGpsSettings() { return { shiftStart: '05:00', shiftEnd: '23:00', ...(this._get(DB_KEYS.SETTINGS).find(r => r.id === 'gps') || {}).value }; },
+  setGpsSettings(value) {
+    const rest = this._get(DB_KEYS.SETTINGS).filter(r => r.id !== 'gps');
+    this._set(DB_KEYS.SETTINGS, [...rest, { id: 'gps', value }]);
+  },
+  async createGpsToken(vehicleId, renew) {
+    const list = this.getGpsDevices();
+    const old = list.find(d => d.id === vehicleId);
+    if (old && !renew) return old.token;
+    const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+    this._set(DB_KEYS.DEVICES, [...list.filter(d => d.id !== vehicleId), { id: vehicleId, token, lastSeenAt: null, lastError: null }]);
+    return token;
+  },
+  addTrackPoint(point) {
+    this._set(DB_KEYS.TRACK, [...this._get(DB_KEYS.TRACK), point].slice(-5000));
+  },
+  async getTrack(vehicleId, from, to) {
+    return this._get(DB_KEYS.TRACK).filter(p => p.vehicleId === vehicleId && p.at >= from && p.at <= to);
+  },
+
   // Контейнеры площадки. rows заменяет все строки площадки; строка того же типа сохраняет id
   getStreams() { return this._get(DB_KEYS.STREAMS); },
   getStreamsBySite(siteId) { return this.getStreams().filter(c => c.siteId === siteId); },
@@ -406,7 +431,9 @@ const Data = {
     return true;
   },
   async reportPosition(vehicleId, pos, speed) {
-    this.updateVehicle(vehicleId, { ...pos, speed, lastGpsAt: new Date().toISOString() });
+    const at = new Date().toISOString();
+    this.updateVehicle(vehicleId, { ...pos, speed, lastGpsAt: at });
+    this.addTrackPoint({ vehicleId, at, ...pos, speed });
   },
   async photoUrl(value) { return value || ''; },
 

@@ -8,7 +8,8 @@ if (sbEnabled) (() => {
     [DB_KEYS.USERS]: 'profiles', [DB_KEYS.VEHICLES]: 'vehicles', [DB_KEYS.SITES]: 'sites',
     [DB_KEYS.ORDERS]: 'orders', [DB_KEYS.VISITS]: 'visits', [DB_KEYS.VIOLATIONS]: 'violations',
     [DB_KEYS.ROUTES]: 'district_routes', [DB_KEYS.TYPES]: 'waste_types', [DB_KEYS.DUMPS]: 'dumpsites',
-    [DB_KEYS.STREAMS]: 'site_containers', [DB_KEYS.HISTORY]: 'vehicle_history'
+    [DB_KEYS.STREAMS]: 'site_containers', [DB_KEYS.HISTORY]: 'vehicle_history',
+    [DB_KEYS.DEVICES]: 'gps_devices', [DB_KEYS.SETTINGS]: 'app_settings'
   };
   const EMAIL_DOMAIN = '@tazaqala.com'; // логин → технический email
 
@@ -31,12 +32,24 @@ if (sbEnabled) (() => {
   const check = ({ data, error }) => { if (error) throw error; return data; };
 
   // ─── Чтение ───────────────────────────────────────────────
+  // Сервер отдаёт не больше 1000 строк за раз, поэтому читаем частями
+  const PAGE = 1000;
+  async function readAll(query) {
+    const rows = [];
+    for (let from = 0; ; from += PAGE) {
+      const part = check(await query().range(from, from + PAGE - 1));
+      rows.push(...part);
+      if (part.length < PAGE) return rows;
+    }
+  }
   async function readTable(table) {
-    const response = await sb.from(table).select('*').order('id').limit(5000);
     // этих таблиц нет, пока не выполнены обновления из папки supabase
-    const optional = ['district_routes', 'waste_types', 'dumpsites', 'site_containers', 'vehicle_history'];
-    if (optional.includes(table) && response.error && ['PGRST205', '42P01'].includes(response.error.code)) return [];
-    return check(response);
+    const optional = ['district_routes', 'waste_types', 'dumpsites', 'site_containers', 'vehicle_history', 'gps_devices', 'app_settings'];
+    try { return await readAll(() => sb.from(table).select('*').order('id')); }
+    catch (e) {
+      if (optional.includes(table) && ['PGRST205', '42P01'].includes(e.code)) return [];
+      throw e;
+    }
   }
   async function load() {
     if (!signedIn) return false;
@@ -123,6 +136,23 @@ if (sbEnabled) (() => {
   Data.generateOrders = day => enqueue(async () => check(await sb.rpc('generate_orders', { day })));
   Data.dailyJob = async () => {};
 
+  // ─── GPS ──────────────────────────────────────────────────
+  Data.getTrack = (vehicleId, from, to) => readAll(() => sb.from('gps_points').select('at,lat,lng,speed')
+    .eq('vehicleId', vehicleId).gte('at', from).lte('at', to).order('at'));
+  Data.createGpsToken = (vehicle, renew) => enqueue(async () => check(await sb.rpc('gps_token', { vehicle, renew })));
+  Data.addTrackPoint = () => {};
+
+  // Положение машины меняется часто: обновляем одну строку, а не перечитываем всё
+  function onChange(payload) {
+    const list = cache[DB_KEYS.VEHICLES];
+    if (payload.table !== 'vehicles' || payload.eventType !== 'UPDATE' || !list || pending) { scheduleReload(); return; }
+    const i = list.findIndex(v => v.id === payload.new.id);
+    if (i === -1) { scheduleReload(); return; }
+    list[i] = { ...list[i], ...payload.new };
+    version++;
+    window.dispatchEvent(new CustomEvent('tbo-sync'));
+  }
+
   // ─── Пользователи: только через серверную функцию ─────────
   async function adminCall(body) {
     const { data, error } = await sb.functions.invoke('admin-users', { body });
@@ -156,8 +186,8 @@ if (sbEnabled) (() => {
     if (!await load()) { await Data.signOut(); throw new Error('Не удалось загрузить данные'); }
     const user = Data.getUserById(userId);
     if (!user) { await Data.signOut(); return null; } // учётная запись без профиля
-    channel = sb.channel('app').on('postgres_changes', { event: '*', schema: 'public' }, scheduleReload).subscribe();
-    poll = setInterval(load, 15000);
+    channel = sb.channel('app').on('postgres_changes', { event: '*', schema: 'public' }, onChange).subscribe();
+    poll = setInterval(load, 30000);
     return user;
   }
   Data.signIn = async (login, password) => {
