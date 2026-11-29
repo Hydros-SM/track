@@ -15,7 +15,8 @@ const DB_KEYS = {
   HISTORY: 'tbo_vehicle_history',
   DEVICES: 'tbo_gps_devices',
   SETTINGS: 'tbo_settings',
-  TRACK: 'tbo_track' // только демо: в облаке точки читаются по запросу
+  TRACK: 'tbo_track', // только демо: в облаке точки читаются по запросу
+  TRIPS: 'tbo_trips'
 };
 
 const DEFAULT_WASTE_TYPES = [
@@ -306,6 +307,52 @@ const Data = {
   },
   addTrackPoint(point) {
     this._set(DB_KEYS.TRACK, [...this._get(DB_KEYS.TRACK), point].slice(-5000));
+    this._detectTrip(point);
+  },
+
+  // Рейсы
+  getTrips() { return this._get(DB_KEYS.TRIPS); },
+  addTrip(trip) {
+    return this._add(DB_KEYS.TRIPS, { orderId: null, leftAt: null, status: 'draft', fill: null, volume: null, weight: null, ticket: '', photo: null, note: '', arrivedAt: new Date().toISOString(), ...trip });
+  },
+  updateTrip(id, updates) { this._update(DB_KEYS.TRIPS, id, updates); },
+  deleteTrip(id) { this._remove(DB_KEYS.TRIPS, id); },
+  _meters(a, b) {
+    const rad = x => x * Math.PI / 180;
+    const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
+    return 12742000 * Math.asin(Math.min(1, Math.sqrt(h)));
+  },
+  // Демо-версия серверного определения рейса: 2 минуты в зоне выгрузки
+  _detectTrip(point) {
+    const inside = d => d.active !== false && this._meters(d, point) <= d.radius;
+    const dump = this.getDumpsites().find(inside);
+    if (!dump) return;
+    const at = Date.parse(point.at);
+    const half = 30 * 60000;
+    const old = this.getTrips().find(t => t.vehicleId === point.vehicleId && t.dumpsiteId === dump.id &&
+      Date.parse(t.arrivedAt) <= at + half && Date.parse(t.leftAt || t.arrivedAt) >= at - half);
+    if (old) { if (!old.leftAt || old.leftAt < point.at) this.updateTrip(old.id, { leftAt: point.at }); return; }
+    const first = this._get(DB_KEYS.TRACK).filter(p => p.vehicleId === point.vehicleId && Date.parse(p.at) >= at - half && p.at <= point.at && this._meters(dump, p) <= dump.radius)
+      .map(p => p.at).sort()[0];
+    if (!first || at - Date.parse(first) < 2 * 60000) return;
+    const car = this.getVehicleById(point.vehicleId) || {};
+    const job = this.getOrders().filter(o => o.vehicleId === car.id && o.status !== 'pending' && o.date === localDate(new Date(first)))
+      .sort((a, b) => (b.status === 'in_progress') - (a.status === 'in_progress') || b.number - a.number)[0];
+    this.addTrip({ vehicleId: car.id, driverId: car.driverId || null, dumpsiteId: dump.id, source: 'auto', arrivedAt: first, leftAt: point.at,
+      orderId: job ? job.id : null, wasteTypeId: (job && job.wasteTypeId) || ((car.wasteTypes || []).length === 1 ? car.wasteTypes[0] : null) });
+  },
+  async submitTrip({ tripId, dumpsiteId, wasteTypeId, fill, weight, ticket, photo }) {
+    const user = this.getSession();
+    const car = this.getVehicleByDriver(user.id) || this.getVehicleById(user.vehicleId);
+    if (!car) return false;
+    const recent = t => t.vehicleId === car.id && t.dumpsiteId === dumpsiteId;
+    const trip = tripId ? this.getTrips().find(t => t.id === tripId)
+      : this.getTrips().find(t => recent(t) && t.status === 'draft' && Date.now() - Date.parse(t.leftAt || t.arrivedAt) < 2 * 3600000);
+    if (!trip && this.getTrips().some(t => recent(t) && t.status !== 'rejected' && Date.now() - Date.parse(t.arrivedAt) < 600000)) return false;
+    const id = trip ? trip.id : this.addTrip({ vehicleId: car.id, driverId: user.id, dumpsiteId, source: 'driver' }).id;
+    this.updateTrip(id, { dumpsiteId, wasteTypeId, fill, weight, ticket, photo, status: 'pending',
+      volume: car.bodyVolume ? Math.round(car.bodyVolume * fill * 100) / 100 : null });
+    return true;
   },
   async getTrack(vehicleId, from, to) {
     return this._get(DB_KEYS.TRACK).filter(p => p.vehicleId === vehicleId && p.at >= from && p.at <= to);

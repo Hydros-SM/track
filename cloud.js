@@ -9,7 +9,7 @@ if (sbEnabled) (() => {
     [DB_KEYS.ORDERS]: 'orders', [DB_KEYS.VISITS]: 'visits', [DB_KEYS.VIOLATIONS]: 'violations',
     [DB_KEYS.ROUTES]: 'district_routes', [DB_KEYS.TYPES]: 'waste_types', [DB_KEYS.DUMPS]: 'dumpsites',
     [DB_KEYS.STREAMS]: 'site_containers', [DB_KEYS.HISTORY]: 'vehicle_history',
-    [DB_KEYS.DEVICES]: 'gps_devices', [DB_KEYS.SETTINGS]: 'app_settings'
+    [DB_KEYS.DEVICES]: 'gps_devices', [DB_KEYS.SETTINGS]: 'app_settings', [DB_KEYS.TRIPS]: 'trips'
   };
   const EMAIL_DOMAIN = '@tazaqala.com'; // логин → технический email
 
@@ -44,7 +44,7 @@ if (sbEnabled) (() => {
   }
   async function readTable(table) {
     // этих таблиц нет, пока не выполнены обновления из папки supabase
-    const optional = ['district_routes', 'waste_types', 'dumpsites', 'site_containers', 'vehicle_history', 'gps_devices', 'app_settings'];
+    const optional = ['district_routes', 'waste_types', 'dumpsites', 'site_containers', 'vehicle_history', 'gps_devices', 'app_settings', 'trips'];
     try { return await readAll(() => sb.from(table).select('*').order('id')); }
     catch (e) {
       if (optional.includes(table) && ['PGRST205', '42P01'].includes(e.code)) return [];
@@ -141,6 +141,21 @@ if (sbEnabled) (() => {
     .eq('vehicleId', vehicleId).gte('at', from).lte('at', to).order('at'));
   Data.createGpsToken = (vehicle, renew) => enqueue(async () => check(await sb.rpc('gps_token', { vehicle, renew })));
   Data.addTrackPoint = () => {};
+
+  // Рейсы по треку находит база
+  Data.submitTrip = async ({ tripId, dumpsiteId, wasteTypeId, fill, weight, ticket, photo }) => {
+    try {
+      const { data: auth } = await sb.auth.getUser();
+      const blob = await (await fetch(photo)).blob();
+      const path = `trips/${auth.user.id}/${Date.now()}.jpg`;
+      check(await sb.storage.from('photos').upload(path, blob, { contentType: 'image/jpeg' }));
+      return action('submit_trip', { dumpsite: dumpsiteId, waste: wasteTypeId, load_fill: fill, photo_path: path, load_weight: weight, ticket_number: ticket, trip_id: tripId });
+    } catch (e) {
+      console.warn('[cloud] trip:', e);
+      failed('Выгрузка не отправлена. Проверьте связь и повторите.');
+      return false;
+    }
+  };
 
   // Положение машины меняется часто: обновляем одну строку, а не перечитываем всё
   function onChange(payload) {

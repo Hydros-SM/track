@@ -4,7 +4,7 @@
 
 ## Настройка Supabase
 
-1. SQL Editor: один раз выполнить `supabase/schema.sql`, затем при желании `supabase/seed.sql` (демо-площадки и машины). Затем `supabase/002_sites_schedule.sql`: контейнеры, график вывоза и автоматические наряды (включает расширение pg_cron). Затем `supabase/003_waste_types.sql`: типы отходов, точки выгрузки, настройки машин. Затем `supabase/004_gps_tracks.sql` и Edge Function `gps` из `supabase/functions/gps/index.ts` с выключенной проверкой JWT: приём координат от Traccar Client.
+1. SQL Editor: один раз выполнить `supabase/schema.sql`, затем при желании `supabase/seed.sql` (демо-площадки и машины). Затем `supabase/002_sites_schedule.sql`: контейнеры, график вывоза и автоматические наряды (включает расширение pg_cron). Затем `supabase/003_waste_types.sql`: типы отходов, точки выгрузки, настройки машин. Затем `supabase/004_gps_tracks.sql` и Edge Function `gps` из `supabase/functions/gps/index.ts` с выключенной проверкой JWT: приём координат от Traccar Client. Затем `supabase/005_trips.sql`: рейсы на точки выгрузки и объёмы.
 2. Authentication → Users → Add user: `admin@tazaqala.com`, свой пароль, отметить Auto Confirm User.
 3. Назначить роль администратора (SQL Editor):
 

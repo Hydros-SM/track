@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Unbounded:wght@500;700&display=swap">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="app.css?v=5">
+  <link rel="stylesheet" href="app.css?v=6">
 </head>
 <body>
 
@@ -96,6 +96,8 @@
       </section>
 
       <section class="view view-map" data-view="driver-map"><div id="driver-route-map" class="map"></div></section>
+
+      <section class="view" data-view="driver-trips"><div class="stack narrow" id="driver-trips-list"></div></section>
 
       <!-- Диспетчер -->
       <section class="view view-map" data-view="disp-map">
@@ -246,6 +248,24 @@
           <div class="table-wrap" id="gps-devices"></div></div>
       </section>
 
+      <section class="view" data-view="trips">
+        <div class="toolbar">
+          <button class="btn btn-ghost btn-sm" data-action="tripPreset" data-days="0">Сегодня</button>
+          <button class="btn btn-ghost btn-sm" data-action="tripPreset" data-days="6">7 дней</button>
+          <button class="btn btn-ghost btn-sm" data-action="tripPreset" data-days="29">30 дней</button>
+          <input type="date" id="trip-from" aria-label="Начало периода"><span class="muted">—</span><input type="date" id="trip-to" aria-label="Конец периода">
+          <button class="btn btn-accent" data-action="addTrip" id="trip-add"><i data-icon="plus"></i>Рейс</button>
+        </div>
+        <div class="toolbar">
+          <select id="trip-vehicle" aria-label="Машина"></select><select id="trip-waste" aria-label="Отходы"></select><select id="trip-dump" aria-label="Точка выгрузки"></select>
+          <select id="trip-status" aria-label="Состояние"><option value="">Все состояния</option><option value="draft">Без данных</option><option value="pending">Ждут подтверждения</option><option value="confirmed">Подтверждены</option><option value="rejected">Отклонены</option></select>
+          <select id="trip-group" aria-label="Группировка"><option value="day">По дням</option><option value="week">По неделям</option><option value="month">По месяцам</option></select>
+        </div>
+        <div class="kpi-strip" id="trip-summary"></div>
+        <div class="card"><div class="card-head"><h2>По машинам</h2><span class="muted small">отклонённые рейсы не считаются</span></div><div class="table-wrap" id="trip-groups"></div></div>
+        <div class="card"><div class="card-head"><h2>Список рейсов</h2></div><div class="table-wrap" id="trip-list"></div></div>
+      </section>
+
       <!-- Руководитель -->
       <section class="view" data-view="mgr-stats">
         <div class="period"></div>
@@ -308,19 +328,20 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.0/package/dist/xlsx.full.min.js"></script>
-<script src="supabase-config.js?v=5"></script>
-<script src="data.js?v=5"></script>
-<script src="cloud.js?v=5"></script>
-<script src="ui.js?v=5"></script>
-<script src="maps.js?v=5"></script>
-<script src="rudny-sites.js?v=5"></script>
-<script src="sites.js?v=5"></script>
-<script src="waste.js?v=5"></script>
-<script src="tracks.js?v=5"></script>
-<script src="driver.js?v=5"></script>
-<script src="dispatcher.js?v=5"></script>
-<script src="manager.js?v=5"></script>
-<script src="admin.js?v=5"></script>
-<script src="main.js?v=5"></script>
+<script src="supabase-config.js?v=6"></script>
+<script src="data.js?v=6"></script>
+<script src="cloud.js?v=6"></script>
+<script src="ui.js?v=6"></script>
+<script src="maps.js?v=6"></script>
+<script src="rudny-sites.js?v=6"></script>
+<script src="sites.js?v=6"></script>
+<script src="waste.js?v=6"></script>
+<script src="tracks.js?v=6"></script>
+<script src="trips.js?v=6"></script>
+<script src="driver.js?v=6"></script>
+<script src="dispatcher.js?v=6"></script>
+<script src="manager.js?v=6"></script>
+<script src="admin.js?v=6"></script>
+<script src="main.js?v=6"></script>
 </body>
 </html>
