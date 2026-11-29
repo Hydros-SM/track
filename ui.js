@@ -82,8 +82,9 @@ const UI = (() => {
     if (!iso) return { tone: 'idle', label: 'Нет данных', age: '—' };
     const sec = Math.max(0, Math.floor((Date.now() - new Date(iso)) / 1000));
     const age = sec < 60 ? `${sec} с назад` : sec < 3600 ? `${Math.floor(sec / 60)} мин назад` : `${Math.floor(sec / 3600)} ч назад`;
-    if (sec < 5) return { tone: 'ok', label: 'Онлайн', age };
-    if (sec < 30) return { tone: 'warn', label: 'Недавно', age };
+    // телефон водителя передаёт координаты не чаще раза в 5 секунд
+    if (sec < 15) return { tone: 'ok', label: 'Онлайн', age };
+    if (sec < 60) return { tone: 'warn', label: 'Недавно', age };
     return { tone: 'bad', label: 'Нет связи', age };
   }
 
