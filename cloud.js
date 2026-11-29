@@ -9,7 +9,7 @@ if (sbEnabled) (() => {
     [DB_KEYS.ORDERS]: 'orders', [DB_KEYS.VISITS]: 'visits', [DB_KEYS.VIOLATIONS]: 'violations',
     [DB_KEYS.ROUTES]: 'district_routes', [DB_KEYS.TYPES]: 'waste_types', [DB_KEYS.DUMPS]: 'dumpsites',
     [DB_KEYS.STREAMS]: 'site_containers', [DB_KEYS.HISTORY]: 'vehicle_history',
-    [DB_KEYS.DEVICES]: 'gps_devices', [DB_KEYS.SETTINGS]: 'app_settings', [DB_KEYS.TRIPS]: 'trips'
+    [DB_KEYS.DEVICES]: 'gps_devices', [DB_KEYS.SETTINGS]: 'app_settings', [DB_KEYS.TRIPS]: 'trips', [DB_KEYS.SCHEDULE_LOG]: 'schedule_history'
   };
   const EMAIL_DOMAIN = '@tazaqala.com'; // логин → технический email
 
@@ -44,7 +44,7 @@ if (sbEnabled) (() => {
   }
   async function readTable(table) {
     // этих таблиц нет, пока не выполнены обновления из папки supabase
-    const optional = ['district_routes', 'waste_types', 'dumpsites', 'site_containers', 'vehicle_history', 'gps_devices', 'app_settings', 'trips'];
+    const optional = ['district_routes', 'waste_types', 'dumpsites', 'site_containers', 'vehicle_history', 'gps_devices', 'app_settings', 'trips', 'schedule_history'];
     try { return await readAll(() => sb.from(table).select('*').order('id')); }
     catch (e) {
       if (optional.includes(table) && ['PGRST205', '42P01'].includes(e.code)) return [];
@@ -141,6 +141,7 @@ if (sbEnabled) (() => {
     .eq('vehicleId', vehicleId).gte('at', from).lte('at', to).order('at'));
   Data.createGpsToken = (vehicle, renew) => enqueue(async () => check(await sb.rpc('gps_token', { vehicle, renew })));
   Data.addTrackPoint = () => {};
+  Data.trackStats = (from, to) => readAll(() => sb.rpc('track_stats', { day_from: from, day_to: to }));
 
   // Рейсы по треку находит база
   Data.submitTrip = async ({ tripId, dumpsiteId, wasteTypeId, fill, weight, ticket, photo }) => {

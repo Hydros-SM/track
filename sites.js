@@ -36,6 +36,10 @@ const Sites = (() => {
   const kindOptions = selected => [option('', 'Не указан', selected), unique([...TYPES, selected]).map(t => option(t, t, selected))];
   const wasteOptions = selected => Waste.types().filter(t => t.active !== false || t.id === selected).map(t => option(t.id, t.name, selected));
 
+  // Изменился ли уже существующий график
+  const scheduleChanged = (old, row) => Boolean(old) && ['scheduleDays', 'scheduleTime', 'active'].some(k =>
+    k in row && JSON.stringify(k === 'scheduleDays' ? [...row[k]].sort() : row[k]) !== JSON.stringify(k === 'scheduleDays' ? [...(old[k] || [])].sort() : old[k]));
+
   // Строка «тип отходов» в карточке площадки
   function streamRow(c) {
     const row = document.createElement('fieldset');
@@ -157,6 +161,7 @@ const Sites = (() => {
         <label class="check"><input type="checkbox" id="sf-verified" ${x.verified !== false ? 'checked' : ''}>Проверена на месте</label></div>
       <div class="field"><span>Контейнеры и график по типам отходов</span><div id="sf-streams"></div>
         <button type="button" class="btn btn-ghost btn-sm" id="sf-add-stream">Добавить тип отходов</button></div>
+      ${site && html`<label class="field"><span>Причина изменения графика (нужна, если меняете дни, время или действие)</span><input id="sf-reason"></label>`}
       <label class="field"><span>Примечания</span><textarea id="sf-notes" rows="2">${x.notes || ''}</textarea></label>
       <p class="muted small">Нажмите на карту, чтобы уточнить точку.</p><div id="site-map" class="mini-map"></div>
       <div class="field-row">${field('sf-lat', 'Широта', x.lat, html`type="number" step="any"`)}${field('sf-lng', 'Долгота', x.lng, html`type="number" step="any"`)}</div>`;
@@ -176,6 +181,12 @@ const Sites = (() => {
         if (!(Number.isInteger(data.geofenceRadius) && data.geofenceRadius >= 20 && data.geofenceRadius <= 300)) return fail('Радиус — от 20 до 300 метров');
         if (rows.some(c => !(Number.isInteger(c.count) && c.count >= 0 && c.count <= 100))) return fail('Контейнеров — от 0 до 100');
         if (new Set(rows.map(c => c.wasteTypeId)).size !== rows.length) return fail('Каждый тип отходов указывается один раз');
+        if (site) {
+          const changed = rows.filter(row => scheduleChanged(streams(site.id).find(c => c.wasteTypeId === row.wasteTypeId), row));
+          const reason = val('sf-reason');
+          if (changed.length && !reason) return fail('Укажите причину изменения графика');
+          changed.forEach(row => { row.changeReason = reason; });
+        }
         const saved = site ? (Data.updateSite(site.id, data), site) : Data.addSite({ ...data, source: 'manual' });
         Data.saveStreams(saved.id, rows);
         UI.toast('Площадка сохранена', 'ok');
@@ -226,6 +237,7 @@ const Sites = (() => {
         <label class="check"><input type="checkbox" id="bf-schedule">Изменить дни и время</label>
         <div class="field">${dayPicker([])}</div>
         <label class="field"><span>Желательное время</span><input id="bf-time" type="time"></label>
+        <label class="field"><span>Причина изменения графика</span><input id="bf-reason"></label>
         <label class="check"><input type="checkbox" id="bf-remove">Убрать этот тип отходов у выбранных площадок</label>
         <div class="field-row"><label class="field"><span>Участие в графике</span><select id="bf-active">${option('', 'не менять', '')}${option('1', 'участвуют', '')}${option('0', 'отключены', '')}</select></label>
           <label class="field"><span>Проверка на месте</span><select id="bf-verified">${option('', 'не менять', '')}${option('1', 'проверены', '')}${option('0', 'не проверены', '')}</select></label></div>`,
@@ -250,12 +262,18 @@ const Sites = (() => {
           if ($('bf-active').value) data.active = $('bf-active').value === '1';
           if ($('bf-verified').value) data.verified = $('bf-verified').value === '1';
           if (!Object.keys(data).length && !waste) return fail('Нечего менять');
+          const reason = val('bf-reason');
+          const affectsSchedule = waste && !remove && ids.some(id => scheduleChanged(streams(id).find(c => c.wasteTypeId === waste), stream));
+          if (affectsSchedule && !reason) return fail('Укажите причину изменения графика');
           ids.forEach(id => {
             if (Object.keys(data).length) Data.updateSite(id, data);
             if (!waste) return;
             const rows = streams(id);
             const others = rows.filter(c => c.wasteTypeId !== waste);
-            Data.saveStreams(id, remove ? others : [...others, { ...rows.find(c => c.wasteTypeId === waste), wasteTypeId: waste, ...stream }]);
+            const old = rows.find(c => c.wasteTypeId === waste);
+            const next = { ...old, wasteTypeId: waste, ...stream };
+            if (scheduleChanged(old, stream)) next.changeReason = reason;
+            Data.saveStreams(id, remove ? others : [...others, next]);
           });
           s.selected.clear();
           UI.toast(`Изменено площадок: ${ids.length}`, 'ok');
@@ -352,6 +370,7 @@ const Sites = (() => {
         return html`<tr><td><b>${c.site.name}</b></td><td>${c.site.district}</td><td>${Waste.typeTag(c.wasteTypeId)}</td><td>${c.count ? `${c.count} × ${c.kind || 'тип не указан'}` : '—'}</td><td class="num">${c.scheduleTime || '—'}</td>
           <td>${order ? html`<button class="btn btn-ghost btn-sm" data-action="openOrder" data-id="${order.id}">№${order.number}</button>` : UI.badge('Без наряда', 'warn')}</td></tr>`;
       })}</tbody></table>` : UI.empty('check', 'На этот день вывоз не запланирован', 'Дни вывоза задаются в карточке площадки или групповым изменением.'));
+    Reports.renderAdvice();
     $('schedule-generate').disabled = s.generating || s.day < localDate() || !due.some(c => !orderFor(s.day, c.siteId, c.wasteTypeId));
   }
 

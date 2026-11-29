@@ -16,7 +16,8 @@ const DB_KEYS = {
   DEVICES: 'tbo_gps_devices',
   SETTINGS: 'tbo_settings',
   TRACK: 'tbo_track', // только демо: в облаке точки читаются по запросу
-  TRIPS: 'tbo_trips'
+  TRIPS: 'tbo_trips',
+  SCHEDULE_LOG: 'tbo_schedule_history'
 };
 
 const DEFAULT_WASTE_TYPES = [
@@ -310,6 +311,32 @@ const Data = {
     this._detectTrip(point);
   },
 
+  // История и предложения по графику
+  getScheduleHistory() { return this._get(DB_KEYS.SCHEDULE_LOG); },
+  getDismissed() { return ((this._get(DB_KEYS.SETTINGS).find(r => r.id === 'schedule_dismissed') || {}).value || {}).keys || []; },
+  dismiss(key) {
+    const keys = [...new Set([...this.getDismissed(), key])].slice(-500);
+    const rest = this._get(DB_KEYS.SETTINGS).filter(r => r.id !== 'schedule_dismissed');
+    this._set(DB_KEYS.SETTINGS, [...rest, { id: 'schedule_dismissed', value: { keys } }]);
+  },
+  // Демо: в облаке пробег по дням считает база
+  async trackStats(from, to) {
+    const days = new Map();
+    this._get(DB_KEYS.TRACK).forEach(p => {
+      const day = localDate(new Date(p.at));
+      if (day < from || day > to) return;
+      const key = `${p.vehicleId}|${day}`;
+      if (!days.has(key)) days.set(key, []);
+      days.get(key).push({ ...p, t: Date.parse(p.at) });
+    });
+    return [...days.entries()].map(([key, points]) => {
+      const [vehicleId, day] = key.split('|');
+      const a = Tracks.analyse(points.sort((x, y) => x.t - y.t));
+      const span = points[points.length - 1].t - points[0].t;
+      return { vehicleId, day, meters: a.meters, moving: a.moving / 1000, idle: Math.max(0, span - a.moving) / 1000 };
+    });
+  },
+
   // Рейсы
   getTrips() { return this._get(DB_KEYS.TRIPS); },
   addTrip(trip) {
@@ -366,7 +393,16 @@ const Data = {
     const own = all.filter(c => c.siteId === siteId);
     const next = rows.map(row => {
       const old = own.find(c => c.wasteTypeId === row.wasteTypeId);
-      return { active: true, kind: '', count: 0, scheduleDays: [], scheduleTime: '', ...old, ...row, siteId, id: old ? old.id : genId() };
+      const stream = { active: true, kind: '', count: 0, scheduleDays: [], scheduleTime: '', ...old, ...row, siteId, id: old ? old.id : genId() };
+      // в облаке историю пишет база
+      if (!sbEnabled && old) {
+        const changes = {};
+        ['scheduleDays', 'scheduleTime', 'active'].forEach(k => { if (JSON.stringify(old[k]) !== JSON.stringify(stream[k])) changes[k] = [old[k], stream[k]]; });
+        if (Object.keys(changes).length) this._set(DB_KEYS.SCHEDULE_LOG, [...this.getScheduleHistory(),
+          { id: genId(), siteId, wasteTypeId: stream.wasteTypeId, changedAt: new Date().toISOString(), changedBy: (this.getSession() || {}).id, reason: stream.changeReason || '', changes }]);
+        stream.changeReason = '';
+      }
+      return stream;
     });
     this._set(DB_KEYS.STREAMS, [...all.filter(c => c.siteId !== siteId), ...next]);
   },

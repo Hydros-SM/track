@@ -263,6 +263,10 @@ input[type="color"] { padding: 4px; width: 100%; }
 
 .shot { display: block; max-width: 100%; max-height: 60vh; margin: 0 auto; border-radius: 10px; }
 
+.period-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.period-bar .btn.active { background: var(--text); color: var(--surface); border-color: var(--text); }
+.report-block h2 { margin-bottom: 8px; }
+
 /* ── Прочее ──────────────────────────────── */
 .violation { display: flex; gap: 14px; align-items: flex-start; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); border-left: 6px solid var(--tone, var(--bad)); }
 .violation > div { flex: 1; min-width: 0; }
@@ -326,11 +330,18 @@ input[type="color"] { padding: 4px; width: 100%; }
 /* ── Печать отчёта ───────────────────────── */
 @media print {
   :root, :root[data-theme="dark"] { --bg: #fff; --surface: #fff; --surface-2: #f3f3f3; --line: #bbb; --text: #000; --muted: #444; }
-  .rail, .topbar, .period, .no-print, #toast { display: none !important; }
+  @page { size: A4 landscape; margin: 10mm; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .rail, .topbar, .period, .period-bar, .no-print, #toast { display: none !important; }
+  .table-wrap { overflow: visible; }
+  tr, .kpi { break-inside: avoid; }
+  .report-block h2 { break-after: avoid; }
+  .kpi-strip { grid-template-columns: repeat(4, 1fr); }
+  .kpi b { font-size: 18px; }
   .shell { display: block; height: auto; }
   .workspace, #views { display: block; overflow: visible; height: auto; padding: 0; }
   .view.active { padding: 0; animation: none; }
   .card { box-shadow: none; border: 0; overflow: visible; }
-  th, td { padding: 6px 8px; font-size: 11px; }
+  th, td { padding: 4px 5px; font-size: 9.5px; white-space: normal; letter-spacing: 0; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

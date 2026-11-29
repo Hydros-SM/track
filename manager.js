@@ -115,68 +115,6 @@ const Manager = (() => {
       <p class="muted small" style="padding:12px 16px">Результат: доля выполненных площадок минус 10 пунктов за каждое нарушение.</p>` : UI.empty('users', 'Нет водителей'));
   }
 
-  const periodTitle = () => s.from === s.to ? UI.date(s.from) : `${UI.date(s.from)} — ${UI.date(s.to)}`;
-
-  function renderReport() {
-    renderPeriod();
-    const data = period();
-    set('report-content', html`<div class="card-body">
-      <div><h2>Отчёт за ${periodTitle()}</h2><p class="muted small">г. Рудный · составлен ${new Date().toLocaleString('ru-RU')}</p></div>
-      <div class="kpi-strip">${summary(data)}</div>
-      ${data.orders.length ? html`<div class="table-wrap"><table><thead><tr><th>Наряд</th><th>Дата</th><th>Участок</th><th>Отходы</th><th>Водитель</th><th>Машина</th><th>Выполнено</th><th>Пропущено</th><th>Статус</th></tr></thead><tbody>
-        ${data.orders.map(o => {
-          const v = data.visits.filter(x => x.orderId === o.id);
-          const driver = Data.getUserById(o.driverId);
-          const vehicle = Data.getVehicleById(o.vehicleId);
-          return html`<tr><td class="num">№${o.number}</td><td>${UI.date(o.date)}</td><td>${o.district}</td><td>${Waste.typeTag(o.wasteTypeId) || '—'}</td><td>${UI.shortName(driver && driver.name)}</td><td>${UI.plate(vehicle && vehicle.number)}</td>
-            <td class="num">${count(v, 'completed')} из ${v.length}</td><td class="num">${count(v, 'skipped')}</td><td>${UI.statusBadge(o.status)}</td></tr>`;
-        })}</tbody></table></div>` : UI.empty('file', 'За период нет нарядов')}
-      ${data.violations.length > 0 && html`<div><h2>Нарушения</h2>${data.violations.map(v => {
-        const site = Data.getSiteById(v.siteId);
-        const driver = Data.getUserById(v.driverId);
-        return html`<p class="note"><b>${UI.VIOLATIONS[v.type] || v.type}</b> · ${site ? site.name : 'Площадка удалена'} · ${UI.shortName(driver && driver.name)} · ${UI.dateTime(v.timestamp)}<br>${v.description}${v.resolvedAt && `. Отработано: ${v.resolution}`}</p>`;
-      })}</div>`}
-    </div>`);
-  }
-
-  function reportRows() {
-    const { orders, visits } = period();
-    const rows = [['Наряд', 'Дата', 'Район', 'Водитель', 'ТС', 'Площадка', 'Адрес', 'Статус', 'Прибыл', 'Выполнен', 'Фото', 'Причина пропуска', 'Тип отходов', 'Контейнеры']];
-    orders.forEach(o => {
-      const driver = Data.getUserById(o.driverId);
-      const vehicle = Data.getVehicleById(o.vehicleId);
-      o.sites.forEach(siteId => {
-        const site = Data.getSiteById(siteId);
-        const v = visits.find(x => x.orderId === o.id && x.siteId === siteId) || { status: 'pending' };
-        rows.push([`№${o.number}`, UI.date(o.date), o.district, driver ? driver.name : '', vehicle ? vehicle.number : '',
-          site ? site.name : 'Площадка удалена', site ? site.address : '', UI.statusLabel(v.status),
-          UI.time(v.arrivedAt), UI.time(v.completedAt), v.photoBefore || v.photoAfter ? 'Да' : 'Нет', v.skipReason || '',
-          Waste.typeName(o.wasteTypeId), site ? Sites.containers(site, o.wasteTypeId) : '']);
-      });
-    });
-    // защита от формул в табличных редакторах
-    return rows.map(r => r.map(c => /^[=+\-@\t\r]/.test(c) ? `'${c}` : c));
-  }
-  const fileName = ext => `tbo-report-${s.from}${s.from === s.to ? '' : '_' + s.to}.${ext}`;
-
-  function exportCSV() {
-    const csv = reportRows().map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n');
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
-    a.download = fileName('csv');
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  }
-
-  function exportExcel() {
-    if (typeof XLSX === 'undefined') { UI.toast('Excel недоступен, перезагрузите страницу', 'warn'); return; }
-    const ws = XLSX.utils.aoa_to_sheet(reportRows());
-    ws['!cols'] = [10, 12, 14, 24, 12, 28, 32, 12, 10, 10, 6, 32, 20, 40].map(wch => ({ wch }));
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Отчёт');
-    XLSX.writeFile(wb, fileName('xlsx'));
-  }
-
   function renderMap() {
     if (!s.fleet) s.fleet = Maps.fleet('manager-map');
     s.fleet.map.invalidateSize();
@@ -198,10 +136,9 @@ const Manager = (() => {
   const views = {
     'mgr-stats': { label: 'Сводка', title: 'Сводка', icon: 'chart', render: renderStats },
     'mgr-map': { label: 'Карта', title: 'Карта', icon: 'map', render: renderMap, every: 4 },
-    'mgr-kpi': { label: 'KPI', title: 'Рейтинг водителей', icon: 'trophy', render: renderKpi },
-    'mgr-report': { label: 'Отчёт', title: 'Отчёт', icon: 'file', render: renderReport }
+    'mgr-kpi': { label: 'KPI', title: 'Рейтинг водителей', icon: 'trophy', render: renderKpi }
   };
-  const actions = { setPeriod, exportCSV, exportExcel, printReport: () => window.print() };
+  const actions = { setPeriod };
 
   return { views, actions, init, leave };
 })();

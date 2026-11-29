@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Unbounded:wght@500;700&display=swap">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="app.css?v=6">
+  <link rel="stylesheet" href="app.css?v=7">
 </head>
 <body>
 
@@ -218,6 +218,8 @@
         </div>
         <div class="card"><div class="card-head"><h2>Участки и исполнители</h2><span class="muted small">«Авто» — наряды создаются сами каждую ночь</span></div><div class="table-wrap" id="schedule-routes"></div></div>
         <div class="card"><div class="card-head"><h2>Вывоз в выбранный день</h2></div><div class="table-wrap" id="schedule-due"></div></div>
+        <div class="card"><div class="card-head"><h2>Предложения по графику</h2><span class="muted small">по фактическим визитам за 30 дней</span></div><div class="table-wrap" id="schedule-advice"></div></div>
+        <div class="card"><div class="card-head"><h2>Изменения графика</h2></div><div class="table-wrap" id="schedule-history"></div></div>
       </section>
 
       <section class="view" data-view="waste">
@@ -283,14 +285,15 @@
         <div class="period"></div>
         <div class="card"><div class="table-wrap" id="kpi-table"></div></div>
       </section>
-      <section class="view" data-view="mgr-report">
-        <div class="period"></div>
-        <div class="actions no-print">
-          <button class="btn btn-ghost" data-action="printReport"><i data-icon="print"></i>Печать</button>
-          <button class="btn btn-ghost" data-action="exportCSV"><i data-icon="download"></i>CSV</button>
-          <button class="btn btn-accent" data-action="exportExcel"><i data-icon="download"></i>Excel</button>
+      <section class="view" data-view="report">
+        <div class="period-bar" id="report-period"></div>
+        <div class="toolbar no-print">
+          <select id="report-group" aria-label="Динамика по"><option value="day">Динамика по дням</option><option value="week">По неделям</option><option value="month">По месяцам</option></select>
+          <button class="btn btn-accent" data-action="reportPdf"><i data-icon="print"></i>Печать / PDF</button>
+          <button class="btn btn-ghost" data-action="reportExcel"><i data-icon="download"></i>Excel</button>
+          <span class="muted small">Для PDF в окне печати выберите «Сохранить как PDF».</span>
         </div>
-        <div class="card report" id="report-content"></div>
+        <div class="card report" id="full-report"></div>
       </section>
 
       <!-- Администратор -->
@@ -328,20 +331,21 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.0/package/dist/xlsx.full.min.js"></script>
-<script src="supabase-config.js?v=6"></script>
-<script src="data.js?v=6"></script>
-<script src="cloud.js?v=6"></script>
-<script src="ui.js?v=6"></script>
-<script src="maps.js?v=6"></script>
-<script src="rudny-sites.js?v=6"></script>
-<script src="sites.js?v=6"></script>
-<script src="waste.js?v=6"></script>
-<script src="tracks.js?v=6"></script>
-<script src="trips.js?v=6"></script>
-<script src="driver.js?v=6"></script>
-<script src="dispatcher.js?v=6"></script>
-<script src="manager.js?v=6"></script>
-<script src="admin.js?v=6"></script>
-<script src="main.js?v=6"></script>
+<script src="supabase-config.js?v=7"></script>
+<script src="data.js?v=7"></script>
+<script src="cloud.js?v=7"></script>
+<script src="ui.js?v=7"></script>
+<script src="maps.js?v=7"></script>
+<script src="rudny-sites.js?v=7"></script>
+<script src="sites.js?v=7"></script>
+<script src="waste.js?v=7"></script>
+<script src="tracks.js?v=7"></script>
+<script src="trips.js?v=7"></script>
+<script src="reports.js?v=7"></script>
+<script src="driver.js?v=7"></script>
+<script src="dispatcher.js?v=7"></script>
+<script src="manager.js?v=7"></script>
+<script src="admin.js?v=7"></script>
+<script src="main.js?v=7"></script>
 </body>
 </html>
