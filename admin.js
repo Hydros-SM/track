@@ -149,49 +149,6 @@ const Admin = (() => {
     });
   }
 
-  // ─── Площадки ─────────────────────────────────────────────
-  function renderSites() {
-    const rows = Data.getSites().filter(x => match('admin-sites', x.name, x.address, x.district))
-      .map(x => html`<tr><td><b>${x.name}</b></td><td>${x.district}</td><td>${x.address}</td><td class="num">${x.geofenceRadius} м</td>${rowTools('editSite', 'deleteSite', x.id)}</tr>`);
-    set('admin-sites', table(['Название', 'Район', 'Адрес', 'Радиус', ''], rows));
-  }
-
-  function siteForm(site) {
-    const x = site || { lat: 52.9578, lng: 63.1283, geofenceRadius: 80 };
-    const districts = ['Северный', 'Центральный', 'Южный', 'Западный', 'Восточный'];
-    form(site ? 'Площадка' : 'Новая площадка', html`
-      ${field('sf-name', 'Название', x.name)}${field('sf-addr', 'Адрес', x.address)}
-      <div class="field-row"><label class="field"><span>Район</span><select id="sf-district">${districts.map(d => option(d, d, x.district))}</select></label>
-        ${field('sf-radius', 'Радиус геозоны, м', x.geofenceRadius, html`type="number" min="20" max="300"`)}</div>
-      <p class="muted small">Нажмите на карту, чтобы указать точку.</p><div id="site-map" class="mini-map"></div>
-      <div class="field-row">${field('sf-lat', 'Широта', x.lat, html`type="number" step="any"`)}${field('sf-lng', 'Долгота', x.lng, html`type="number" step="any"`)}</div>`,
-    () => {
-      const data = { name: val('sf-name'), district: $('sf-district').value, lat: parseFloat(val('sf-lat')), lng: parseFloat(val('sf-lng')), geofenceRadius: parseInt(val('sf-radius'), 10) };
-      data.address = val('sf-addr') || data.name;
-      if (!data.name) return fail('Укажите название');
-      if (!(Math.abs(data.lat) <= 90 && Math.abs(data.lng) <= 180)) return fail('Проверьте координаты');
-      if (!(data.geofenceRadius >= 20 && data.geofenceRadius <= 300)) return fail('Радиус — от 20 до 300 метров');
-      if (site) Data.updateSite(site.id, data); else Data.addSite(data);
-    });
-    const map = Maps.create('site-map', 15);
-    map.setView([x.lat, x.lng], 15);
-    const marker = L.circleMarker([x.lat, x.lng], { radius: 9, color: '#fff', weight: 2, fillColor: Maps.color('accent'), fillOpacity: 1 }).addTo(map);
-    map.on('click', e => {
-      marker.setLatLng(e.latlng);
-      $('sf-lat').value = e.latlng.lat.toFixed(6);
-      $('sf-lng').value = e.latlng.lng.toFixed(6);
-    });
-    setTimeout(() => { if (map.getContainer().isConnected) map.invalidateSize(); }, 300);
-  }
-
-  function deleteSite({ id }) {
-    const x = Data.getSiteById(id);
-    if (!x) return;
-    const busy = openOrders(o => o.sites.includes(id));
-    if (busy.length) { UI.toast(`Площадка есть в незавершённых нарядах ${numbers(busy)}`, 'warn', 5000); return; }
-    remove(`Удалить «${x.name}»?`, () => Data.deleteSite(id));
-  }
-
   // ─── Наряды и статусы ─────────────────────────────────────
   const select = (change, id, statuses, current) => html`<select data-change="${change}" data-id="${id}" aria-label="Статус">${statuses.map(k => option(k, UI.statusLabel(k), current))}</select>`;
 
@@ -235,13 +192,11 @@ const Admin = (() => {
   const views = {
     'admin-personnel': { label: 'Персонал', title: 'Персонал', icon: 'users', render: renderPersonnel },
     'admin-vehicles': { label: 'Техника', title: 'Техника', icon: 'truck', render: renderVehicles },
-    'admin-sites': { label: 'Площадки', title: 'Контейнерные площадки', icon: 'pin', render: renderSites },
     'admin-orders': { label: 'Наряды', title: 'Все наряды', icon: 'list', render: renderOrders }
   };
   const actions = {
     addUser: () => userForm(), editUser: ({ id }) => userForm(Data.getUserById(id)), deleteUser,
     addVehicle: () => vehicleForm(), editVehicle: ({ id }) => vehicleForm(Data.getVehicleById(id)), deleteVehicle,
-    addSite: () => siteForm(), editSite: ({ id }) => siteForm(Data.getSiteById(id)), deleteSite,
     editVisits, deleteOrder
   };
 

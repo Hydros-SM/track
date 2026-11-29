@@ -6,7 +6,8 @@
 if (sbEnabled) (() => {
   const TABLES = {
     [DB_KEYS.USERS]: 'profiles', [DB_KEYS.VEHICLES]: 'vehicles', [DB_KEYS.SITES]: 'sites',
-    [DB_KEYS.ORDERS]: 'orders', [DB_KEYS.VISITS]: 'visits', [DB_KEYS.VIOLATIONS]: 'violations'
+    [DB_KEYS.ORDERS]: 'orders', [DB_KEYS.VISITS]: 'visits', [DB_KEYS.VIOLATIONS]: 'violations',
+    [DB_KEYS.ROUTES]: 'district_routes'
   };
   const EMAIL_DOMAIN = '@tazaqala.com'; // логин → технический email
 
@@ -29,13 +30,19 @@ if (sbEnabled) (() => {
   const check = ({ data, error }) => { if (error) throw error; return data; };
 
   // ─── Чтение ───────────────────────────────────────────────
+  async function readTable(table) {
+    const response = await sb.from(table).select('*').order('id').limit(5000);
+    // таблицы участков нет, пока не выполнен 002_sites_schedule.sql
+    if (table === 'district_routes' && response.error && ['PGRST205', '42P01'].includes(response.error.code)) return [];
+    return check(response);
+  }
   async function load() {
     if (!signedIn) return false;
     if (pending) { scheduleReload(); return false; }
     const started = version;
     try {
       const entries = await Promise.all(Object.entries(TABLES).map(async ([key, table]) =>
-        [key, check(await sb.from(table).select('*').order('id').limit(5000))]));
+        [key, await readTable(table)]));
       if (!signedIn) return false;
       if (started !== version) { scheduleReload(); return false; } // пока читали, данные изменились
       const next = Object.fromEntries(entries);
@@ -103,6 +110,10 @@ if (sbEnabled) (() => {
     cache[DB_KEYS.ORDERS].push(row);
     return row;
   });
+
+  // Наряды по графику создаёт база; ежедневный запуск тоже на сервере
+  Data.generateOrders = day => enqueue(async () => check(await sb.rpc('generate_orders', { day })));
+  Data.dailyJob = async () => {};
 
   // ─── Пользователи: только через серверную функцию ─────────
   async function adminCall(body) {

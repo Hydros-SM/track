@@ -138,7 +138,7 @@
             </div>
           </div>
           <div class="card">
-            <div class="card-head"><h2>Площадки</h2></div>
+            <div class="card-head"><h2>Площадки</h2><button type="button" class="btn btn-ghost btn-sm" data-action="addDue"><i data-icon="calendar"></i>По графику</button></div>
             <div class="card-body">
               <div class="toolbar compact">
                 <label class="search"><i data-icon="search"></i><input type="search" id="site-search" placeholder="Название или адрес"></label>
@@ -185,6 +185,38 @@
         </div>
       </section>
 
+      <!-- Площадки и график -->
+      <section class="view" data-view="sites">
+        <div class="kpi-strip" id="sites-summary"></div>
+        <div class="toolbar">
+          <button class="btn btn-accent" data-action="addSite"><i data-icon="plus"></i>Площадка</button>
+          <button class="btn btn-ghost" data-action="placeSite" id="sites-place"><i data-icon="pin"></i>Указать на карте</button>
+          <button class="btn btn-ghost" data-action="importDirectory"><i data-icon="download"></i>Справочник Рудного</button>
+          <button class="btn btn-ghost" data-action="bulkEdit" id="sites-bulk" disabled>Изменить выбранные</button>
+        </div>
+        <div id="sites-map" class="sites-map"></div>
+        <div class="toolbar">
+          <label class="search"><i data-icon="search"></i><input type="search" id="sites-search" placeholder="Название, адрес, дом"></label>
+          <select id="sites-district" aria-label="Участок"></select>
+          <select id="sites-type" aria-label="Тип контейнеров"></select>
+          <select id="sites-state" aria-label="Состояние">
+            <option value="">Все площадки</option><option value="noschedule">Без графика</option>
+            <option value="nocontainers">Без контейнеров</option><option value="unverified">Не проверены</option><option value="off">Отключены</option>
+          </select>
+        </div>
+        <div class="card"><div class="table-wrap" id="sites-table"></div></div>
+      </section>
+
+      <section class="view" data-view="schedule">
+        <div class="week" id="schedule-week"></div>
+        <div class="toolbar">
+          <input type="date" id="schedule-date" aria-label="День">
+          <button class="btn btn-accent" data-action="generateOrders" id="schedule-generate"><i data-icon="calendar"></i>Сформировать наряды</button>
+        </div>
+        <div class="card"><div class="card-head"><h2>Участки и исполнители</h2><span class="muted small">«Авто» — наряды создаются сами каждую ночь</span></div><div class="table-wrap" id="schedule-routes"></div></div>
+        <div class="card"><div class="card-head"><h2>Вывоз в выбранный день</h2></div><div class="table-wrap" id="schedule-due"></div></div>
+      </section>
+
       <!-- Руководитель -->
       <section class="view" data-view="mgr-stats">
         <div class="period"></div>
@@ -223,11 +255,6 @@
           <button class="btn btn-accent" data-action="addVehicle"><i data-icon="plus"></i>Машина</button></div>
         <div class="card"><div class="table-wrap" id="admin-vehicles"></div></div>
       </section>
-      <section class="view" data-view="admin-sites">
-        <div class="toolbar"><label class="search"><i data-icon="search"></i><input type="search" data-admin-search placeholder="Название, адрес, район"></label>
-          <button class="btn btn-accent" data-action="addSite"><i data-icon="plus"></i>Площадка</button></div>
-        <div class="card"><div class="table-wrap" id="admin-sites"></div></div>
-      </section>
       <section class="view" data-view="admin-orders">
         <div class="toolbar"><label class="search"><i data-icon="search"></i><input type="search" data-admin-search placeholder="Номер, водитель, район"></label></div>
         <div class="card"><div class="table-wrap" id="admin-orders"></div></div>
@@ -257,6 +284,8 @@
 <script src="cloud.js"></script>
 <script src="ui.js"></script>
 <script src="maps.js"></script>
+<script src="rudny-sites.js"></script>
+<script src="sites.js"></script>
 <script src="driver.js"></script>
 <script src="dispatcher.js"></script>
 <script src="manager.js"></script>

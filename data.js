@@ -7,7 +7,8 @@ const DB_KEYS = {
   ORDERS: 'tbo_orders',
   VISITS: 'tbo_visits',
   VIOLATIONS: 'tbo_violations',
-  SESSION: 'tbo_session'
+  SESSION: 'tbo_session',
+  ROUTES: 'tbo_routes' // кто обслуживает участок; id — название участка
 };
 
 function genId() {
@@ -345,6 +346,50 @@ const Data = {
     this.updateVehicle(vehicleId, { ...pos, speed, lastGpsAt: new Date().toISOString() });
   },
   async photoUrl(value) { return value || ''; },
+
+  // ─── Участки и наряды по графику ─
+  getRoutes() { return this._get(DB_KEYS.ROUTES); },
+  getRoute(district) { return this.getRoutes().find(r => r.id === district); },
+  setRoute(district, fields) {
+    const list = this.getRoutes();
+    const i = list.findIndex(r => r.id === district);
+    if (i !== -1) list[i] = { ...list[i], ...fields };
+    else list.push({ id: district, driverId: null, vehicleId: null, maxSites: 20, auto: false, ...fields });
+    this._set(DB_KEYS.ROUTES, list);
+  },
+  // Демо-версия серверной функции generate_orders
+  async generateOrders(day, onlyAuto = false) {
+    const iso = new Date(day + 'T12:00:00').getDay() || 7;
+    const covered = new Set(this.getOrders().filter(o => o.date === day).flatMap(o => o.sites));
+    const groups = {};
+    this.getSites().filter(s => s.active !== false && (s.scheduleDays || []).includes(iso) && !covered.has(s.id))
+      .forEach(s => { (groups[s.district] = groups[s.district] || []).push(s); });
+    const result = { created: 0, sites: 0, unassigned: [] };
+    Object.keys(groups).sort().forEach(district => {
+      const route = this.getRoute(district) || {};
+      if (onlyAuto && !route.auto) return;
+      if (!route.driverId || !route.vehicleId) { result.unassigned.push(district); return; }
+      const rest = groups[district];
+      let from = this.getVehicleById(route.vehicleId) || rest[0];
+      while (rest.length) {
+        const chunk = [];
+        while (rest.length && chunk.length < (route.maxSites || 20)) {
+          const near = p => (p.lat - from.lat) ** 2 + ((p.lng - from.lng) * Math.cos(p.lat * Math.PI / 180)) ** 2;
+          let best = 0;
+          rest.forEach((p, i) => { if (near(p) < near(rest[best])) best = i; });
+          [from] = rest.splice(best, 1);
+          chunk.push(from.id);
+        }
+        const order = this.createOrder({ date: day, district, driverId: route.driverId, vehicleId: route.vehicleId, sites: chunk, notes: 'Создан по графику', status: 'pending', auto: true });
+        this.replaceVisits(order.id, chunk, route.vehicleId);
+        result.created++;
+        result.sites += chunk.length;
+      }
+    });
+    return result;
+  },
+  // В облаке это делает база по расписанию, в демо — при входе
+  async dailyJob() { await this.generateOrders(localDate(), true); },
 
   // Stats helpers
   getStats() {

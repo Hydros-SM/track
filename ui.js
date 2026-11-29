@@ -44,7 +44,8 @@ const UI = (() => {
     print: 'M7 8V3h10v5M7 18H3V8h18v10h-4M7 14h10v7H7z',
     download: 'M12 3v12M7 11l5 5 5-5M4 21h16',
     nav: 'M3 11l18-8-8 18-2-8z',
-    home: 'M3 11l9-8 9 8M5 10v11h14V10'
+    home: 'M3 11l9-8 9 8M5 10v11h14V10',
+    calendar: 'M4 6h16v15H4zM4 10h16M8 3v5M16 3v5'
   };
   const icon = name => new Safe(`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name] || ''}"/></svg>`);
   const hydrateIcons = () => document.querySelectorAll('i[data-icon]').forEach(el => set(el, icon(el.dataset.icon)));

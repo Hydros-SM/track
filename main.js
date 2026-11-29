@@ -3,9 +3,14 @@
 // Ядро: вход, навигация, общие события и обновление экрана
 const App = (() => {
   const { $, html, set, icon } = UI;
-  const MODULES = [Driver, Dispatcher, Manager, Admin];
+  const MODULES = [Driver, Dispatcher, Sites, Manager, Admin];
   const VIEWS = Object.assign({}, ...MODULES.map(m => m.views));
-  const ROLE_VIEWS = { driver: Driver.views, dispatcher: Dispatcher.views, manager: Manager.views, admin: Admin.views };
+  const ROLE_VIEWS = {
+    driver: Driver.views,
+    dispatcher: { ...Dispatcher.views, ...Sites.views },
+    manager: Manager.views,
+    admin: { ...Admin.views, ...Sites.views }
+  };
 
   let user = null;
   let view = null;
@@ -61,6 +66,7 @@ const App = (() => {
     if (user.role === 'driver') Driver.enter(user);
     const first = user.role === 'driver' && Data.getOrdersByDriver(user.id).some(o => o.status === 'in_progress') ? 'driver-active' : navIds()[0];
     go(first);
+    if (user.role === 'dispatcher' || user.role === 'admin') Data.dailyJob().then(() => { if (user && !$('modal').open && !VIEWS[view].keepOnSync) refresh(); });
     timer = setInterval(tick, 1000);
   }
 
@@ -164,7 +170,7 @@ const App = (() => {
     UI.initTheme();
     UI.hydrateIcons();
     Data.init();
-    [Dispatcher, Manager, Admin].forEach(m => m.init());
+    [Dispatcher, Sites, Manager, Admin].forEach(m => m.init());
 
     document.addEventListener('click', e => {
       const el = e.target.closest('[data-action]');
@@ -197,7 +203,7 @@ const App = (() => {
     init, go, refresh, title,
     user: () => user,
     view: () => view,
-    isDispatcher: () => Boolean(user) && user.role === 'dispatcher' && !adminMode
+    canEditOrders: () => Boolean(user) && user.role === 'dispatcher' && !adminMode
   };
 })();
 

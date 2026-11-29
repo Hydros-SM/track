@@ -141,7 +141,7 @@ const Manager = (() => {
 
   function reportRows() {
     const { orders, visits } = period();
-    const rows = [['Наряд', 'Дата', 'Район', 'Водитель', 'ТС', 'Площадка', 'Адрес', 'Статус', 'Прибыл', 'Выполнен', 'Фото', 'Причина пропуска']];
+    const rows = [['Наряд', 'Дата', 'Район', 'Водитель', 'ТС', 'Площадка', 'Адрес', 'Статус', 'Прибыл', 'Выполнен', 'Фото', 'Причина пропуска', 'Контейнеров', 'Тип контейнеров']];
     orders.forEach(o => {
       const driver = Data.getUserById(o.driverId);
       const vehicle = Data.getVehicleById(o.vehicleId);
@@ -150,7 +150,8 @@ const Manager = (() => {
         const v = visits.find(x => x.orderId === o.id && x.siteId === siteId) || { status: 'pending' };
         rows.push([`№${o.number}`, UI.date(o.date), o.district, driver ? driver.name : '', vehicle ? vehicle.number : '',
           site ? site.name : 'Площадка удалена', site ? site.address : '', UI.statusLabel(v.status),
-          UI.time(v.arrivedAt), UI.time(v.completedAt), v.photoBefore || v.photoAfter ? 'Да' : 'Нет', v.skipReason || '']);
+          UI.time(v.arrivedAt), UI.time(v.completedAt), v.photoBefore || v.photoAfter ? 'Да' : 'Нет', v.skipReason || '',
+          site && site.containerCount ? String(site.containerCount) : '', site ? site.containerType || '' : '']);
       });
     });
     // защита от формул в табличных редакторах
@@ -170,7 +171,7 @@ const Manager = (() => {
   function exportExcel() {
     if (typeof XLSX === 'undefined') { UI.toast('Excel недоступен, перезагрузите страницу', 'warn'); return; }
     const ws = XLSX.utils.aoa_to_sheet(reportRows());
-    ws['!cols'] = [10, 12, 14, 24, 12, 28, 32, 12, 10, 10, 6, 32].map(wch => ({ wch }));
+    ws['!cols'] = [10, 12, 14, 24, 12, 28, 32, 12, 10, 10, 6, 32, 12, 24].map(wch => ({ wch }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Отчёт');
     XLSX.writeFile(wb, fileName('xlsx'));

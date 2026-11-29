@@ -4,7 +4,7 @@
 
 ## Настройка Supabase
 
-1. SQL Editor: один раз выполнить `supabase/schema.sql`, затем при желании `supabase/seed.sql` (демо-площадки и машины).
+1. SQL Editor: один раз выполнить `supabase/schema.sql`, затем при желании `supabase/seed.sql` (демо-площадки и машины). Затем `supabase/002_sites_schedule.sql`: контейнеры, график вывоза и автоматические наряды (включает расширение pg_cron).
 2. Authentication → Users → Add user: `admin@tazaqala.com`, свой пароль, отметить Auto Confirm User.
 3. Назначить роль администратора (SQL Editor):
 

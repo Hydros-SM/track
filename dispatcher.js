@@ -30,6 +30,7 @@ const Dispatcher = (() => {
     const cls = `stop tone-${UI.tone(st)} ${st === 'completed' || st === 'skipped' ? 'done' : ''} ${st === 'in_progress' ? 'active-stop' : ''} ${current ? 'current' : ''}`;
     const info = html`<span class="stop-num">${mark}</span><span class="stop-info">
       <b>${site ? site.name : 'Площадка удалена'}</b><span>${site ? site.address : ''}</span>
+      ${site && site.containerCount > 0 && html`<span>Контейнеры: ${Sites.containers(site)}</span>`}
       ${visit && visit.arrivedAt && html`<span>Прибыл ${UI.time(visit.arrivedAt)}${visit.completedAt && ` · выполнено ${UI.time(visit.completedAt)}`}${visit.arriveDistance > (site ? site.geofenceRadius : Infinity) && ` · в ${UI.meters(visit.arriveDistance)} от площадки`}</span>`}
       ${visit && visit.skipReason && html`<span>Причина: ${visit.skipReason}</span>`}
     </span>`;
@@ -61,7 +62,7 @@ const Dispatcher = (() => {
           const photos = v && (v.photoBefore || v.photoAfter) && html`<button class="icon-btn" data-action="openPhotos" data-order="${id}" data-site="${siteId}" title="Фотоотчёт">${icon('camera')}</button>`;
           return stopRow(i, Data.getSiteById(siteId), v, { tools: photos });
         })}</ol>`,
-      actions: App.isDispatcher() ? actions : [{ label: 'Закрыть', kind: 'btn-accent' }]
+      actions: App.canEditOrders() ? actions : [{ label: 'Закрыть', kind: 'btn-accent' }]
     });
   }
 
@@ -157,7 +158,7 @@ const Dispatcher = (() => {
   function renderPicker() {
     const q = value('site-search').trim().toLowerCase();
     const district = value('site-district');
-    const sites = Data.getSites().filter(x => (!district || x.district === district) && (!q || `${x.name} ${x.address}`.toLowerCase().includes(q)));
+    const sites = Data.getSites().filter(x => (x.active !== false || s.route.includes(x.id)) && (!district || x.district === district) && (!q || `${x.name} ${x.address}`.toLowerCase().includes(q)));
     set('site-pick-list', sites.length ? sites.map(x => html`<label class="check">
       <input type="checkbox" value="${x.id}" data-site-pick ${s.route.includes(x.id) ? 'checked' : ''}>
       <span class="stop-info"><b>${x.name}</b><span>${x.district}</span></span></label>`) : UI.empty('pin', 'Нет площадок'));
@@ -167,6 +168,19 @@ const Dispatcher = (() => {
     s.route = s.route.filter(x => x !== id);
     if (on) s.route.push(id);
     renderRoute();
+  }
+
+  // Все площадки по графику на дату наряда, ещё не включённые в другие наряды
+  function addDue() {
+    const day = value('order-date') || localDate();
+    const district = value('site-district');
+    const covered = Sites.coveredIds(day);
+    const add = Sites.dueSites(day).filter(x => (!district || x.district === district) && !covered.has(x.id) && !s.route.includes(x.id));
+    if (!add.length) { UI.toast('По графику на эту дату добавить нечего', 'warn'); return; }
+    s.route.push(...add.map(x => x.id));
+    renderPicker();
+    renderRoute();
+    UI.toast(`Добавлено по графику: ${add.length}`, 'ok');
   }
 
   function routeLength(ids) {
@@ -357,7 +371,7 @@ const Dispatcher = (() => {
     'disp-violations': { label: 'Нарушения', title: 'Нарушения', icon: 'alert', render: renderViolations, badge: () => Data.getViolations().filter(v => !v.resolvedAt).length },
     'disp-gps': { label: 'GPS', title: 'GPS-мониторинг', icon: 'signal', render: renderGps, every: 1 }
   };
-  const actions = { openOrder, openPhotos, resetOrderFilters, resetOrderForm, optimizeRoute, moveSite, removeSite, resolveViolation, clearGpsLog, focusVehicle };
+  const actions = { openOrder, openPhotos, resetOrderFilters, resetOrderForm, optimizeRoute, addDue, moveSite, removeSite, resolveViolation, clearGpsLog, focusVehicle };
 
   return { views, actions, init, leave, orderCard, stopRow };
 })();
