@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Unbounded:wght@500;700&display=swap">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="app.css?v=7">
+  <link rel="stylesheet" href="app.css?v=8">
 </head>
 <body>
 
@@ -250,6 +250,21 @@
           <div class="table-wrap" id="gps-devices"></div></div>
       </section>
 
+      <section class="view" data-view="planner">
+        <div class="planner-grid">
+          <div class="card"><div class="card-head"><h2>Условия расчёта</h2></div><div class="card-body" id="plan-settings"></div></div>
+          <div class="card"><div class="card-head"><h2>День и машины</h2></div><div class="card-body">
+            <label class="field"><span>Дата вывоза</span><input type="date" id="plan-date"></label>
+            <div id="plan-vehicles"></div>
+            <div class="actions"><button class="btn btn-accent" data-action="planRun" id="plan-run"><i data-icon="route"></i>Рассчитать</button>
+              <button class="btn btn-ok" data-action="planApply" id="plan-apply" disabled><i data-icon="check"></i>Создать наряды</button></div>
+            <p class="muted small" style="margin-top:12px">Распределяются площадки, которые по графику надо вывезти в этот день и ещё не включены в наряды. Расстояния оценочные.</p>
+          </div></div>
+        </div>
+        <div id="plan-map" class="sites-map tall" hidden></div>
+        <div class="stack" id="plan-result"></div>
+      </section>
+
       <section class="view" data-view="trips">
         <div class="toolbar">
           <button class="btn btn-ghost btn-sm" data-action="tripPreset" data-days="0">Сегодня</button>
@@ -331,21 +346,22 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.0/package/dist/xlsx.full.min.js"></script>
-<script src="supabase-config.js?v=7"></script>
-<script src="data.js?v=7"></script>
-<script src="cloud.js?v=7"></script>
-<script src="ui.js?v=7"></script>
-<script src="maps.js?v=7"></script>
-<script src="rudny-sites.js?v=7"></script>
-<script src="sites.js?v=7"></script>
-<script src="waste.js?v=7"></script>
-<script src="tracks.js?v=7"></script>
-<script src="trips.js?v=7"></script>
-<script src="reports.js?v=7"></script>
-<script src="driver.js?v=7"></script>
-<script src="dispatcher.js?v=7"></script>
-<script src="manager.js?v=7"></script>
-<script src="admin.js?v=7"></script>
-<script src="main.js?v=7"></script>
+<script src="supabase-config.js?v=8"></script>
+<script src="data.js?v=8"></script>
+<script src="cloud.js?v=8"></script>
+<script src="ui.js?v=8"></script>
+<script src="maps.js?v=8"></script>
+<script src="rudny-sites.js?v=8"></script>
+<script src="sites.js?v=8"></script>
+<script src="waste.js?v=8"></script>
+<script src="tracks.js?v=8"></script>
+<script src="trips.js?v=8"></script>
+<script src="reports.js?v=8"></script>
+<script src="planner.js?v=8"></script>
+<script src="driver.js?v=8"></script>
+<script src="dispatcher.js?v=8"></script>
+<script src="manager.js?v=8"></script>
+<script src="admin.js?v=8"></script>
+<script src="main.js?v=8"></script>
 </body>
 </html>

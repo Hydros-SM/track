@@ -57,7 +57,8 @@ const Dispatcher = (() => {
       body: html`<div class="facts">
           <div><span>Водитель</span><b>${driver ? driver.name : '—'}</b></div><div><span>Машина</span>${UI.plate(vehicle && vehicle.number)}</div>
           <div><span>Дата</span><b>${UI.date(order.date)}</b></div><div><span>Статус</span>${UI.statusBadge(order.status)}</div>
-          <div><span>Отходы</span>${order.wasteTypeId ? Waste.typeTag(order.wasteTypeId) : 'не указаны'}</div></div>
+          <div><span>Отходы</span>${order.wasteTypeId ? Waste.typeTag(order.wasteTypeId) : 'не указаны'}</div>
+          ${order.plannedKm != null && html`<div><span>План по расчёту</span><b>${order.plannedKm} км · ${order.plannedMinutes} мин</b></div>`}</div>
         ${order.notes && html`<div class="note">${order.notes}</div>`}
         <ol class="stops">${order.sites.map((siteId, i) => {
           const v = visits.find(x => x.siteId === siteId);
@@ -275,7 +276,7 @@ const Dispatcher = (() => {
     if (s.editingId) {
       order = Data.getOrderById(s.editingId);
       if (!order || order.status !== 'pending') { UI.toast('Наряд уже начат или удалён', 'warn'); return; }
-      Data.updateOrder(order.id, fields);
+      Data.updateOrder(order.id, order.plannedKm != null ? { ...fields, plannedKm: null, plannedMinutes: null } : fields);
       Data.replaceVisits(order.id, sites, vehicleId);
     } else {
       saving = true;

@@ -3,13 +3,13 @@
 // Ядро: вход, навигация, общие события и обновление экрана
 const App = (() => {
   const { $, html, set, icon } = UI;
-  const MODULES = [Driver, Dispatcher, Sites, Waste, Tracks, Trips, Reports, Manager, Admin];
+  const MODULES = [Driver, Dispatcher, Sites, Waste, Tracks, Trips, Reports, Planner, Manager, Admin];
   const VIEWS = Object.assign({}, ...MODULES.map(m => m.views), Trips.driverViews);
   const ROLE_VIEWS = {
     driver: { ...Driver.views, ...Trips.driverViews },
-    dispatcher: { ...Dispatcher.views, ...Trips.views, ...Tracks.views, ...Sites.views, ...Waste.views, ...Reports.views },
+    dispatcher: { ...Dispatcher.views, ...Planner.views, ...Trips.views, ...Tracks.views, ...Sites.views, ...Waste.views, ...Reports.views },
     manager: { ...Manager.views, ...Reports.views, ...Trips.views, ...Tracks.views },
-    admin: { ...Admin.views, ...Trips.views, ...Tracks.views, ...Sites.views, ...Waste.views, ...Reports.views }
+    admin: { ...Admin.views, ...Planner.views, ...Trips.views, ...Tracks.views, ...Sites.views, ...Waste.views, ...Reports.views }
   };
 
   let user = null;
@@ -66,7 +66,7 @@ const App = (() => {
     if (user.role === 'driver') Driver.enter(user);
     const first = user.role === 'driver' && Data.getOrdersByDriver(user.id).some(o => o.status === 'in_progress') ? 'driver-active' : navIds()[0];
     go(first);
-    if (user.role === 'dispatcher' || user.role === 'admin') Data.dailyJob().then(() => { if (user && !$('modal').open && !VIEWS[view].keepOnSync) refresh(); });
+    if (user.role === 'dispatcher' || user.role === 'admin') Data.dailyJob().then(() => user && Planner.auto()).then(() => { if (user && !$('modal').open && !VIEWS[view].keepOnSync) refresh(); });
     timer = setInterval(tick, 1000);
   }
 
@@ -173,7 +173,7 @@ const App = (() => {
     UI.initTheme();
     UI.hydrateIcons();
     Data.init();
-    [Dispatcher, Sites, Tracks, Trips, Reports, Manager, Admin].forEach(m => m.init());
+    [Dispatcher, Sites, Tracks, Trips, Reports, Planner, Manager, Admin].forEach(m => m.init());
 
     document.addEventListener('click', e => {
       const el = e.target.closest('[data-action]');

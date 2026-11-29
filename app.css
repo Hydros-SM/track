@@ -267,6 +267,9 @@ input[type="color"] { padding: 4px; width: 100%; }
 .period-bar .btn.active { background: var(--text); color: var(--surface); border-color: var(--text); }
 .report-block h2 { margin-bottom: 8px; }
 
+.planner-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; align-items: start; }
+.route-line { margin-top: 8px; font-size: 13.5px; line-height: 1.7; }
+
 /* ── Прочее ──────────────────────────────── */
 .violation { display: flex; gap: 14px; align-items: flex-start; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); border-left: 6px solid var(--tone, var(--bad)); }
 .violation > div { flex: 1; min-width: 0; }

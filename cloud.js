@@ -141,6 +141,7 @@ if (sbEnabled) (() => {
     .eq('vehicleId', vehicleId).gte('at', from).lte('at', to).order('at'));
   Data.createGpsToken = (vehicle, renew) => enqueue(async () => check(await sb.rpc('gps_token', { vehicle, renew })));
   Data.addTrackPoint = () => {};
+  Data.createPlan = (day, routes) => enqueue(async () => check(await sb.rpc('create_plan', { day, routes })));
   Data.trackStats = (from, to) => readAll(() => sb.rpc('track_stats', { day_from: from, day_to: to }));
 
   // Рейсы по треку находит база

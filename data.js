@@ -311,6 +311,28 @@ const Data = {
     this._detectTrip(point);
   },
 
+  // Оптимизация маршрутов
+  getPlannerSettings() { return (this._get(DB_KEYS.SETTINGS).find(r => r.id === 'planner') || {}).value || {}; },
+  setPlannerSettings(value) {
+    const rest = this._get(DB_KEYS.SETTINGS).filter(r => r.id !== 'planner');
+    this._set(DB_KEYS.SETTINGS, [...rest, { id: 'planner', value }]);
+  },
+  // Демо-версия серверной функции create_plan
+  async createPlan(day, routes) {
+    const result = { created: 0, sites: 0 };
+    routes.forEach(r => {
+      const free = r.sites.filter(id => this.getSiteById(id) && !this.getOrders().some(o => o.date === day && o.sites.includes(id) && (!o.wasteTypeId || o.wasteTypeId === r.wasteTypeId)));
+      if (!free.length) return;
+      const whole = free.length === r.sites.length;
+      const order = this.createOrder({ date: day, district: r.district, vehicleId: r.vehicleId, driverId: r.driverId, sites: free, wasteTypeId: r.wasteTypeId,
+        notes: 'Маршрут составлен оптимизатором', status: 'pending', plannedKm: whole ? r.plannedKm : null, plannedMinutes: whole ? r.plannedMinutes : null });
+      this.replaceVisits(order.id, free, r.vehicleId);
+      result.created++;
+      result.sites += free.length;
+    });
+    return result;
+  },
+
   // История и предложения по графику
   getScheduleHistory() { return this._get(DB_KEYS.SCHEDULE_LOG); },
   getDismissed() { return ((this._get(DB_KEYS.SETTINGS).find(r => r.id === 'schedule_dismissed') || {}).value || {}).keys || []; },
