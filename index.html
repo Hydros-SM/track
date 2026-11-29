@@ -2,556 +2,246 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="theme-color" content="#1565C0">
-  <title>ТБО Мониторинг</title>
+  <meta name="theme-color" content="#15181B">
+  <title>ТБО Мониторинг · Рудный</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Unbounded:wght@500;700&display=swap">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
 
-<!-- ═══════════════════ LOGIN ═══════════════════ -->
-<div id="screen-login" class="screen active">
-  <div class="login-card">
-    <div class="login-logo">
-      <div class="logo-icon">🚛</div>
-      <h1>ТБО Мониторинг</h1>
-      <p>Система мониторинга · г. Рудный</p>
+<!-- ═══════════ ВХОД ═══════════ -->
+<section id="screen-login" class="login">
+  <div class="login-brand">
+    <div class="brand-mark"><i data-icon="truck"></i></div>
+    <div>
+      <p class="eyebrow">г. Рудный</p>
+      <h1>Чистый<br>маршрут</h1>
+      <p class="login-lead">Наряды, техника и фотофиксация вывоза ТБО на одной карте.</p>
     </div>
-    <div class="form-group">
-      <label>Логин</label>
-      <input id="login-username" type="text" placeholder="Введите логин" autocomplete="username">
-    </div>
-    <div class="form-group">
-      <label>Пароль</label>
-      <input id="login-password" type="password" placeholder="Введите пароль" autocomplete="current-password">
-    </div>
-    <button class="btn btn-primary btn-full" id="btn-login">Войти в систему</button>
-    <div id="login-error" class="error-msg">Неверный логин или пароль</div>
-    <div class="demo-hint">
-      <strong>Демо-доступ:</strong>
-      <table>
-        <tr><td>Администратор:</td><td>admin / admin</td></tr>
-        <tr><td>Диспетчер:</td><td>dispatcher / 1234</td></tr>
-        <tr><td>Руководитель:</td><td>manager / 1234</td></tr>
-        <tr><td>Водитель 1:</td><td>driver1 / 1234</td></tr>
-        <tr><td>Водитель 2:</td><td>driver2 / 1234</td></tr>
-        <tr><td>Водитель 3:</td><td>driver3 / 1234</td></tr>
-      </table>
-    </div>
+    <div class="hazard"></div>
   </div>
-</div>
-
-<!-- ═══════════════════ DRIVER ═══════════════════ -->
-<div id="screen-driver" class="screen">
-  <header class="app-header">
-    <span class="header-logo">🚛</span>
-    <div style="flex:1">
-      <h2 id="driver-header-title">Мои наряды</h2>
-      <div class="header-sub" id="driver-header-sub">ТБО Мониторинг</div>
-    </div>
-    <div class="header-user">
-      <div class="avatar" id="driver-avatar">А</div>
-    </div>
-  </header>
-
-  <div class="gps-bar">
-    <div class="gps-dot" id="gps-dot"></div>
-    <span id="gps-status">GPS: определение...</span>
-    <span style="margin-left:auto; font-size:11px" id="gps-coords"></span>
-  </div>
-
-  <nav class="tab-nav">
-    <button class="tab-btn active" data-tab="driver-orders" data-screen="driver">
-      <span class="tab-icon">📋</span>Наряды
-    </button>
-    <button class="tab-btn" data-tab="driver-active" data-screen="driver">
-      <span class="tab-icon">▶️</span>Активный
-    </button>
-    <button class="tab-btn" data-tab="driver-map" data-screen="driver">
-      <span class="tab-icon">🗺️</span>Карта
-    </button>
-    <button class="tab-btn" data-tab="driver-logout" data-screen="driver">
-      <span class="tab-icon">🚪</span>Выход
-    </button>
-  </nav>
-
-  <!-- Tab: Orders list -->
-  <div class="tab-content active" id="tab-driver-orders">
-    <div class="content-area" id="driver-orders-list">
-      <div class="empty-state"><div class="empty-icon">📋</div><p>Нет назначенных нарядов</p></div>
-    </div>
-  </div>
-
-  <!-- Tab: Active order -->
-  <div class="tab-content" id="tab-driver-active">
-    <div id="driver-no-active" class="empty-state" style="padding:40px 20px">
-      <div class="empty-icon">✅</div>
-      <p>Нет активного наряда.<br>Выберите наряд в списке.</p>
-    </div>
-    <div id="driver-active-content" style="display:none">
-      <div style="padding:16px 16px 0">
-        <div class="active-site-panel" id="active-site-panel">
-          <h3 id="active-site-name">—</h3>
-          <p id="active-site-addr">—</p>
-          <div class="action-btns">
-            <button class="btn btn-success btn-sm" id="btn-arrive">📍 Прибыл на объект</button>
-            <button class="btn btn-outline btn-sm" id="btn-complete-site" style="color:#fff;border-color:#fff" disabled>✅ Выполнено</button>
-            <button class="btn btn-sm" id="btn-skip-site" style="background:rgba(255,255,255,0.2);color:#fff">⏭ Пропустить</button>
-          </div>
-        </div>
+  <div class="login-panel">
+    <form id="login-form" class="login-form" novalidate>
+      <h2>Вход в систему</h2>
+      <label class="field"><span>Логин</span>
+        <input id="login-username" type="text" autocomplete="username" required>
+      </label>
+      <label class="field"><span>Пароль</span>
+        <input id="login-password" type="password" autocomplete="current-password" required>
+      </label>
+      <p id="login-error" class="form-error" role="alert" hidden>Неверный логин или пароль</p>
+      <button class="btn btn-accent btn-block" id="btn-login" type="submit">Войти</button>
+      <div id="demo-hint" class="demo-hint" hidden>
+        <strong>Локальный демо-режим</strong>
+        <span>admin / admin · dispatcher, manager, driver1–3 / 1234</span>
       </div>
+    </form>
+  </div>
+</section>
 
-      <div class="content-area" style="padding-top:0">
-        <div class="card">
-          <div class="card-header"><h3 id="active-order-title">Наряд #—</h3><span class="badge" id="active-order-badge">—</span></div>
-          <div class="site-list" id="active-sites-list"></div>
-        </div>
+<!-- ═══════════ ПРИЛОЖЕНИЕ ═══════════ -->
+<div id="screen-app" class="shell" hidden>
+  <aside class="rail">
+    <div class="rail-brand"><span class="brand-mark sm"><i data-icon="truck"></i></span><b>ТБО<br>Мониторинг</b></div>
+    <nav id="nav" class="nav" aria-label="Разделы"></nav>
+    <div class="rail-user">
+      <div class="avatar" id="user-avatar"></div>
+      <div class="rail-user-text"><b id="user-name"></b><span id="user-role"></span></div>
+      <button class="icon-btn" data-action="logout" title="Выйти" aria-label="Выйти"><i data-icon="logout"></i></button>
+    </div>
+  </aside>
 
-        <div class="card">
-          <div class="card-header"><h3>📸 Фотофиксация</h3></div>
-          <div class="card-body">
-            <div class="photo-section">
+  <div class="workspace">
+    <header class="topbar">
+      <h1 id="view-title"></h1>
+      <div class="topbar-tools">
+        <span id="gps-pill" class="pill" hidden></span>
+        <span id="sync-pill" class="pill"></span>
+        <button class="icon-btn" data-action="toggleTheme" title="Сменить тему" aria-label="Сменить тему"><i data-icon="theme"></i></button>
+        <button class="icon-btn only-mobile" data-action="logout" title="Выйти" aria-label="Выйти"><i data-icon="logout"></i></button>
+      </div>
+    </header>
+
+    <main id="views">
+      <!-- Водитель -->
+      <section class="view" data-view="driver-orders"><div class="stack narrow" id="driver-orders-list"></div></section>
+
+      <section class="view" data-view="driver-active">
+        <div class="stack narrow">
+          <div id="driver-no-active"></div>
+          <div id="driver-active-content" class="stack" hidden>
+            <div class="hero" id="driver-hero"></div>
+            <div class="card">
+              <div class="card-head"><h2>Фотофиксация</h2><span class="muted small">с камеры, до и после</span></div>
               <div class="photo-row">
-                <div class="photo-slot" id="slot-before">
-                  <div class="photo-icon">📷</div>
-                  <div class="photo-label">ДО уборки</div>
-                  <input type="file" accept="image/*" capture="environment" id="photo-before" onchange="App.handlePhoto('before', this)">
-                </div>
-                <div class="photo-slot" id="slot-after">
-                  <div class="photo-icon">📷</div>
-                  <div class="photo-label">ПОСЛЕ уборки</div>
-                  <input type="file" accept="image/*" capture="environment" id="photo-after" onchange="App.handlePhoto('after', this)">
-                </div>
+                <label class="photo-slot" id="slot-before">
+                  <i data-icon="camera"></i><b>До уборки</b><img alt="Фото до уборки" hidden>
+                  <input type="file" accept="image/*" capture="environment" id="photo-before" data-photo="before">
+                </label>
+                <label class="photo-slot" id="slot-after">
+                  <i data-icon="camera"></i><b>После уборки</b><img alt="Фото после уборки" hidden>
+                  <input type="file" accept="image/*" capture="environment" id="photo-after" data-photo="after">
+                </label>
               </div>
-              <p style="font-size:11px;color:var(--text-muted)">📌 Фото делается с текущими координатами и временем. Загрузка из галереи запрещена.</p>
+            </div>
+            <div class="card" id="driver-route"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="view view-map" data-view="driver-map"><div id="driver-route-map" class="map"></div></section>
+
+      <!-- Диспетчер -->
+      <section class="view view-map" data-view="disp-map">
+        <div class="kpi-strip" id="disp-summary"></div>
+        <div class="map-layout">
+          <div id="dispatcher-map" class="map"></div>
+          <aside class="map-side">
+            <h2>Техника</h2>
+            <div id="vehicle-list"></div>
+            <div class="legend">
+              <span><i class="dot ok"></i>Выполнено</span><span><i class="dot warn"></i>В работе</span>
+              <span><i class="dot bad"></i>Пропущено</span><span><i class="dot idle"></i>Не начато</span>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <section class="view" data-view="disp-orders">
+        <div class="toolbar">
+          <label class="search"><i data-icon="search"></i><input type="search" id="orders-search" placeholder="Номер, водитель, ТС, район"></label>
+          <select id="orders-status" aria-label="Статус">
+            <option value="">Все статусы</option><option value="pending">Не начато</option>
+            <option value="in_progress">В работе</option><option value="completed">Выполнено</option>
+          </select>
+          <input type="date" id="orders-date" aria-label="Дата">
+          <button class="btn btn-ghost" data-action="resetOrderFilters">Сбросить</button>
+        </div>
+        <div class="grid-cards" id="disp-orders-list"></div>
+      </section>
+
+      <section class="view" data-view="disp-create">
+        <form id="order-form" class="builder" novalidate>
+          <div class="card">
+            <div class="card-head"><h2>Параметры</h2></div>
+            <div class="card-body">
+              <label class="field"><span>Дата выполнения</span><input type="date" id="order-date"></label>
+              <label class="field"><span>Водитель</span><select id="order-driver"></select></label>
+              <label class="field"><span>Транспортное средство</span><select id="order-vehicle"></select></label>
+              <label class="field"><span>Примечания для водителя</span><textarea id="order-notes" rows="3"></textarea></label>
             </div>
           </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Tab: Map -->
-  <div class="tab-content" id="tab-driver-map">
-    <div class="map-wrap">
-      <div id="driver-route-map" style="height:100%;min-height:calc(100vh - 180px)"></div>
-    </div>
-  </div>
-</div>
-
-<!-- ═══════════════════ DISPATCHER ═══════════════════ -->
-<div id="screen-dispatcher" class="screen">
-  <header class="app-header">
-    <span class="header-logo">🖥️</span>
-    <div style="flex:1">
-      <h2>Диспетчерская панель</h2>
-      <div class="header-sub">Система мониторинга · г. Рудный</div>
-    </div>
-    <div class="header-user">
-      <div class="avatar" id="dispatcher-avatar">Д</div>
-      <span class="user-name" id="dispatcher-username">Диспетчер</span>
-    </div>
-  </header>
-
-  <nav class="tab-nav">
-    <button class="tab-btn active" data-tab="disp-map" data-screen="dispatcher">
-      <span class="tab-icon">🗺️</span>Карта
-    </button>
-    <button class="tab-btn" data-tab="disp-orders" data-screen="dispatcher">
-      <span class="tab-icon">📋</span>Наряды
-    </button>
-    <button class="tab-btn" data-tab="disp-create" data-screen="dispatcher">
-      <span class="tab-icon">➕</span>Создать
-    </button>
-    <button class="tab-btn" data-tab="disp-violations" data-screen="dispatcher">
-      <span class="tab-icon">⚠️</span>Нарушения
-    </button>
-    <button class="tab-btn" data-tab="disp-gps" data-screen="dispatcher">
-      <span class="tab-icon">📡</span>GPS
-    </button>
-    <button class="tab-btn" data-tab="disp-admin-open" data-screen="dispatcher">
-      <span class="tab-icon">⚙️</span>Управление
-    </button>
-    <button class="tab-btn" data-tab="disp-logout" data-screen="dispatcher">
-      <span class="tab-icon">🚪</span>Выход
-    </button>
-  </nav>
-
-  <!-- Tab: Live Map -->
-  <div class="tab-content active" id="tab-disp-map" style="position:relative">
-    <div class="map-wrap" style="flex:1">
-      <div id="dispatcher-map" style="height:100%;min-height:calc(100vh - 180px)"></div>
-    </div>
-    <div class="map-sidebar">
-      <div class="map-legend">
-        <h4>🗂 Легенда</h4>
-        <div class="legend-item"><div class="legend-dot green"></div>Выполнено</div>
-        <div class="legend-item"><div class="legend-dot yellow"></div>В работе</div>
-        <div class="legend-item"><div class="legend-dot red"></div>Не выполнено</div>
-        <div class="legend-item"><div class="legend-dot blue"></div>Мусоровоз</div>
-      </div>
-      <div class="vehicle-panel" id="vehicle-panel">
-        <h4>🚛 Техника</h4>
-        <div id="vehicle-list"></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Tab: Orders -->
-  <div class="tab-content" id="tab-disp-orders">
-    <div class="content-area" id="disp-orders-list">
-      <div class="empty-state"><div class="empty-icon">📋</div><p>Загрузка...</p></div>
-    </div>
-  </div>
-
-  <!-- Tab: Create Order -->
-  <div class="tab-content" id="tab-disp-create">
-    <div class="content-area">
-      <div class="card">
-        <div class="card-header"><h3>➕ Новый наряд-задание</h3></div>
-        <div class="card-body">
-          <div class="form-row">
-            <div class="form-group">
-              <label>Дата выполнения</label>
-              <input type="date" id="order-date">
-            </div>
-            <div class="form-group">
-              <label>Район</label>
-              <select id="order-district">
-                <option value="">— Выберите район —</option>
-                <option>Северный</option>
-                <option>Центральный</option>
-                <option>Южный</option>
-                <option>Западный</option>
-                <option>Восточный</option>
-              </select>
+          <div class="card">
+            <div class="card-head"><h2>Площадки</h2></div>
+            <div class="card-body">
+              <div class="toolbar compact">
+                <label class="search"><i data-icon="search"></i><input type="search" id="site-search" placeholder="Название или адрес"></label>
+                <select id="site-district" aria-label="Район"></select>
+              </div>
+              <div class="pick-list" id="site-pick-list"></div>
             </div>
           </div>
-          <div class="form-row">
-            <div class="form-group">
-              <label>Водитель</label>
-              <select id="order-driver">
-                <option value="">— Выберите водителя —</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label>Транспортное средство</label>
-              <select id="order-vehicle">
-                <option value="">— Выберите ТС —</option>
-              </select>
+          <div class="card">
+            <div class="card-head"><h2>Маршрут</h2><button type="button" class="btn btn-ghost btn-sm" data-action="optimizeRoute"><i data-icon="route"></i>Упорядочить</button></div>
+            <div class="card-body">
+              <div id="route-list"></div>
+              <p class="muted small" id="route-distance"></p>
+              <div class="actions">
+                <button type="button" class="btn btn-ghost" data-action="resetOrderForm">Очистить</button>
+                <button type="submit" class="btn btn-accent" id="btn-create-order">Создать наряд</button>
+              </div>
             </div>
           </div>
-          <div class="form-group">
-            <label>Контейнерные площадки (маршрут)</label>
-            <div class="site-checkbox-list" id="site-checkbox-list"></div>
-          </div>
-          <div class="form-group">
-            <label>Примечания</label>
-            <textarea id="order-notes" placeholder="Дополнительные указания для водителя..."></textarea>
-          </div>
-          <div style="display:flex;gap:10px;justify-content:flex-end">
-            <button class="btn btn-outline" onclick="App.resetOrderForm()">Очистить</button>
-            <button class="btn btn-primary" id="btn-create-order">Создать наряд</button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
+        </form>
+      </section>
 
-  <!-- Tab: Violations -->
-  <div class="tab-content" id="tab-disp-violations">
-    <div class="content-area" id="violations-list">
-      <div class="empty-state"><div class="empty-icon">✅</div><p>Нарушений не зафиксировано</p></div>
-    </div>
-  </div>
+      <section class="view" data-view="disp-violations">
+        <div class="toolbar">
+          <select id="viol-state" aria-label="Состояние">
+            <option value="open">Неотработанные</option><option value="done">Отработанные</option><option value="">Все</option>
+          </select>
+          <select id="viol-type" aria-label="Тип"></select>
+          <select id="viol-driver" aria-label="Водитель"></select>
+        </div>
+        <div class="stack" id="violations-list"></div>
+      </section>
 
-  <!-- Tab: GPS Diagnostics -->
-  <div class="tab-content" id="tab-disp-gps">
-    <div class="content-area">
-      <div class="card">
-        <div class="card-header" style="display:flex;align-items:center;justify-content:space-between">
-          <h3>📡 Мониторинг GPS-связи</h3>
-          <span id="gps-diag-updated" style="font-size:11px;color:var(--text-muted)">обновляется...</span>
-        </div>
-        <div class="card-body" style="padding:0">
-          <!-- Legend -->
-          <div style="display:flex;gap:16px;padding:10px 16px;background:var(--bg-secondary);font-size:11px;border-bottom:1px solid var(--border-color);flex-wrap:wrap">
-            <span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#43A047;margin-right:4px;vertical-align:middle"></span>Онлайн (< 5с)</span>
-            <span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#FB8C00;margin-right:4px;vertical-align:middle"></span>Недавно (5–30с)</span>
-            <span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#E53935;margin-right:4px;vertical-align:middle"></span>Нет связи (> 30с)</span>
-            <span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#9E9E9E;margin-right:4px;vertical-align:middle"></span>Нет данных</span>
+      <section class="view" data-view="disp-gps">
+        <div class="stack">
+          <div class="card">
+            <div class="card-head"><h2>Связь с машинами</h2><span class="muted small" id="gps-diag-updated"></span></div>
+            <div class="table-wrap" id="gps-diag-table"></div>
           </div>
-          <!-- GPS table -->
-          <div id="gps-diag-table" style="overflow-x:auto">
-            <div class="empty-state"><div class="empty-icon">📡</div><p>Загрузка...</p></div>
+          <div class="card">
+            <div class="card-head"><h2>Журнал сигналов</h2><button class="btn btn-ghost btn-sm" data-action="clearGpsLog">Очистить</button></div>
+            <div class="log" id="gps-event-log"></div>
           </div>
         </div>
-      </div>
+      </section>
 
-      <!-- GPS event log -->
-      <div class="card" style="margin-top:12px">
-        <div class="card-header" style="display:flex;align-items:center;justify-content:space-between">
-          <h3>📜 Лог GPS событий</h3>
-          <button class="btn btn-outline" style="font-size:11px;padding:4px 10px" onclick="App.clearGpsLog()">Очистить</button>
-        </div>
-        <div class="card-body" style="padding:0">
-          <div id="gps-event-log" style="max-height:220px;overflow-y:auto;font-size:12px;font-family:monospace">
-            <div style="padding:12px;color:var(--text-muted);text-align:center">Ожидание событий GPS...</div>
+      <!-- Руководитель -->
+      <section class="view" data-view="mgr-stats">
+        <div class="period"></div>
+        <div class="stack">
+          <div class="kpi-strip" id="stats-grid"></div>
+          <div class="chart-grid">
+            <div class="card"><div class="card-head"><h2>Обслужено площадок по дням</h2></div><div class="chart"><canvas id="chart-days"></canvas></div></div>
+            <div class="card"><div class="card-head"><h2>Статусы нарядов</h2></div><div class="chart"><canvas id="chart-status"></canvas></div></div>
           </div>
+          <div class="card"><div class="card-head"><h2>Районы</h2></div><div class="table-wrap" id="district-table"></div></div>
         </div>
-      </div>
-    </div>
+      </section>
+      <section class="view view-map" data-view="mgr-map"><div id="manager-map" class="map"></div></section>
+      <section class="view" data-view="mgr-kpi">
+        <div class="period"></div>
+        <div class="card"><div class="table-wrap" id="kpi-table"></div></div>
+      </section>
+      <section class="view" data-view="mgr-report">
+        <div class="period"></div>
+        <div class="actions no-print">
+          <button class="btn btn-ghost" data-action="printReport"><i data-icon="print"></i>Печать</button>
+          <button class="btn btn-ghost" data-action="exportCSV"><i data-icon="download"></i>CSV</button>
+          <button class="btn btn-accent" data-action="exportExcel"><i data-icon="download"></i>Excel</button>
+        </div>
+        <div class="card report" id="report-content"></div>
+      </section>
+
+      <!-- Администратор -->
+      <section class="view" data-view="admin-personnel">
+        <div class="toolbar"><label class="search"><i data-icon="search"></i><input type="search" data-admin-search placeholder="Имя, логин, роль"></label>
+          <button class="btn btn-accent" data-action="addUser"><i data-icon="plus"></i>Сотрудник</button></div>
+        <div class="card"><div class="table-wrap" id="admin-personnel"></div></div>
+      </section>
+      <section class="view" data-view="admin-vehicles">
+        <div class="toolbar"><label class="search"><i data-icon="search"></i><input type="search" data-admin-search placeholder="Номер, модель, водитель"></label>
+          <button class="btn btn-accent" data-action="addVehicle"><i data-icon="plus"></i>Машина</button></div>
+        <div class="card"><div class="table-wrap" id="admin-vehicles"></div></div>
+      </section>
+      <section class="view" data-view="admin-sites">
+        <div class="toolbar"><label class="search"><i data-icon="search"></i><input type="search" data-admin-search placeholder="Название, адрес, район"></label>
+          <button class="btn btn-accent" data-action="addSite"><i data-icon="plus"></i>Площадка</button></div>
+        <div class="card"><div class="table-wrap" id="admin-sites"></div></div>
+      </section>
+      <section class="view" data-view="admin-orders">
+        <div class="toolbar"><label class="search"><i data-icon="search"></i><input type="search" data-admin-search placeholder="Номер, водитель, район"></label></div>
+        <div class="card"><div class="table-wrap" id="admin-orders"></div></div>
+      </section>
+    </main>
   </div>
 </div>
 
-<!-- ═══════════════════ MANAGER ═══════════════════ -->
-<div id="screen-manager" class="screen">
-  <header class="app-header">
-    <span class="header-logo">📊</span>
-    <div style="flex:1">
-      <h2>Панель руководителя</h2>
-      <div class="header-sub">Система мониторинга · г. Рудный</div>
-    </div>
-    <div class="header-user">
-      <div class="avatar" id="manager-avatar">Р</div>
-      <span class="user-name" id="manager-username">Руководитель</span>
-    </div>
-  </header>
-
-  <nav class="tab-nav">
-    <button class="tab-btn active" data-tab="mgr-stats" data-screen="manager">
-      <span class="tab-icon">📊</span>Статистика
-    </button>
-    <button class="tab-btn" data-tab="mgr-map" data-screen="manager">
-      <span class="tab-icon">🗺️</span>Карта
-    </button>
-    <button class="tab-btn" data-tab="mgr-kpi" data-screen="manager">
-      <span class="tab-icon">🏆</span>KPI
-    </button>
-    <button class="tab-btn" data-tab="mgr-report" data-screen="manager">
-      <span class="tab-icon">📑</span>Отчёт
-    </button>
-    <button class="tab-btn" data-tab="mgr-logout" data-screen="manager">
-      <span class="tab-icon">🚪</span>Выход
-    </button>
-  </nav>
-
-  <!-- Tab: Stats -->
-  <div class="tab-content active" id="tab-mgr-stats">
-    <div class="content-area">
-      <div class="stats-grid" id="stats-grid"></div>
-      <div class="chart-card">
-        <h3>📈 Обслуженных площадок за неделю</h3>
-        <div class="chart-wrap"><canvas id="chart-week"></canvas></div>
-      </div>
-      <div class="chart-card">
-        <h3>🥧 Выполнение нарядов сегодня</h3>
-        <div class="chart-wrap"><canvas id="chart-status"></canvas></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Tab: Map (read-only) -->
-  <div class="tab-content" id="tab-mgr-map">
-    <div class="map-wrap" style="flex:1">
-      <div id="manager-map" style="height:100%;min-height:calc(100vh - 180px)"></div>
-    </div>
-  </div>
-
-  <!-- Tab: KPI -->
-  <div class="tab-content" id="tab-mgr-kpi">
-    <div class="content-area">
-      <div class="card">
-        <div class="card-header"><h3>🏆 KPI водителей — сегодня</h3></div>
-        <div class="table-wrap">
-          <table id="kpi-table">
-            <thead><tr><th>Водитель</th><th>ТС</th><th>Наряд</th><th>Выполнено</th><th>Пропущено</th><th>Фото</th><th>Нарушений</th><th>Результат</th></tr></thead>
-            <tbody id="kpi-tbody"></tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Tab: Report -->
-  <div class="tab-content" id="tab-mgr-report">
-    <div class="content-area">
-      <div class="card">
-        <div class="card-header">
-          <h3>📑 Суточный отчёт</h3>
-          <div style="display:flex;gap:8px">
-            <input type="date" id="report-date" style="padding:6px 10px;border:1.5px solid var(--border);border-radius:8px;font-size:13px">
-            <button class="btn btn-primary btn-sm" onclick="App.generateReport()">Сформировать</button>
-          </div>
-        </div>
-        <div class="card-body" id="report-content">
-          <div class="empty-state"><div class="empty-icon">📑</div><p>Выберите дату и нажмите «Сформировать»</p></div>
-        </div>
-        <div class="card-header" style="border-top:1px solid var(--border);border-bottom:none;justify-content:flex-end">
-          <button class="btn btn-outline btn-sm" onclick="App.printReport()">🖨️ Печать</button>
-          <button class="btn btn-outline btn-sm" onclick="App.exportCSV()">📊 CSV</button>
-          <button class="btn btn-success btn-sm" onclick="App.exportExcel()">📗 Excel</button>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- ═══════════════════ MODAL: Order detail ═══════════════════ -->
-<div class="modal-overlay" id="modal-order">
-  <div class="modal">
-    <div class="modal-header">
-      <h3 id="modal-order-title">Наряд #—</h3>
-      <button class="btn-icon" onclick="App.closeModal('modal-order')">✕</button>
-    </div>
-    <div class="modal-body" id="modal-order-body"></div>
-    <div class="modal-footer">
-      <button class="btn btn-outline btn-sm" onclick="App.closeModal('modal-order')">Закрыть</button>
-    </div>
-  </div>
-</div>
-
-<!-- ═══════════════════ MODAL: Photo viewer ═══════════════════ -->
-<div class="modal-overlay" id="modal-photo">
-  <div class="modal" style="max-width:480px">
-    <div class="modal-header">
-      <h3 id="modal-photo-title">Фотоотчёт</h3>
-      <button class="btn-icon" onclick="App.closeModal('modal-photo')">✕</button>
-    </div>
-    <div class="modal-body">
-      <div class="photo-row">
-        <div style="flex:1;text-align:center">
-          <div style="font-size:12px;font-weight:700;color:var(--text-muted);margin-bottom:6px">ДО</div>
-          <img id="modal-photo-before" src="" style="width:100%;border-radius:8px;display:none">
-          <div id="modal-photo-before-empty" style="padding:20px;background:var(--bg);border-radius:8px;font-size:12px;color:var(--text-muted)">Нет фото</div>
-        </div>
-        <div style="flex:1;text-align:center">
-          <div style="font-size:12px;font-weight:700;color:var(--text-muted);margin-bottom:6px">ПОСЛЕ</div>
-          <img id="modal-photo-after" src="" style="width:100%;border-radius:8px;display:none">
-          <div id="modal-photo-after-empty" style="padding:20px;background:var(--bg);border-radius:8px;font-size:12px;color:var(--text-muted)">Нет фото</div>
-        </div>
-      </div>
-      <div id="modal-photo-meta" style="margin-top:12px;font-size:12px;color:var(--text-muted)"></div>
-    </div>
-    <div class="modal-footer">
-      <button class="btn btn-outline btn-sm" onclick="App.closeModal('modal-photo')">Закрыть</button>
-    </div>
-  </div>
-</div>
-
-<!-- ═══════════════════ ADMIN PANEL ═══════════════════ -->
-<div id="screen-admin" class="screen">
-  <header class="app-header">
-    <span class="header-logo">⚙️</span>
-    <div style="flex:1">
-      <h2>Панель управления</h2>
-      <div class="header-sub">Система мониторинга · г. Рудный</div>
-    </div>
-    <div class="header-user">
-      <div class="avatar" id="admin-avatar">А</div>
-      <span class="user-name" id="admin-username"></span>
-    </div>
-  </header>
-  <nav class="tab-nav" style="overflow-x:auto">
-    <button class="tab-btn active" data-tab="admin-personnel" data-screen="admin"><span class="tab-icon">👥</span>Персонал</button>
-    <button class="tab-btn" data-tab="admin-vehicles" data-screen="admin"><span class="tab-icon">🚛</span>Техника</button>
-    <button class="tab-btn" data-tab="admin-sites" data-screen="admin"><span class="tab-icon">📍</span>Маршруты</button>
-    <button class="tab-btn" data-tab="admin-orders" data-screen="admin"><span class="tab-icon">📋</span>Наряды</button>
-    <button class="tab-btn" data-tab="admin-roles" data-screen="admin"><span class="tab-icon">🎭</span>Роли</button>
-    <button class="tab-btn" data-tab="admin-status" data-screen="admin"><span class="tab-icon">🔄</span>Статусы</button>
-    <button class="tab-btn" data-tab="admin-back" data-screen="admin" id="admin-back-btn" style="display:none"><span class="tab-icon">🏠</span>Назад</button>
-    <button class="tab-btn" data-tab="admin-logout" data-screen="admin"><span class="tab-icon">🚪</span>Выход</button>
-  </nav>
-
-  <!-- Персонал -->
-  <div class="tab-content active" id="tab-admin-personnel">
-    <div class="content-area">
-      <div class="card">
-        <div class="card-header"><h3>👥 Персонал</h3><button class="btn btn-primary btn-sm" onclick="App.adminAddUser()">+ Добавить</button></div>
-        <div class="table-wrap"><table><thead><tr><th>Имя</th><th>Логин</th><th>Роль</th><th>ТС</th><th></th></tr></thead><tbody id="admin-personnel-tbody"></tbody></table></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Техника -->
-  <div class="tab-content" id="tab-admin-vehicles">
-    <div class="content-area">
-      <div class="card">
-        <div class="card-header"><h3>🚛 Техника</h3><button class="btn btn-primary btn-sm" onclick="App.adminAddVehicle()">+ Добавить</button></div>
-        <div class="table-wrap"><table><thead><tr><th>Номер</th><th>Модель</th><th>Водитель</th><th>Статус</th><th></th></tr></thead><tbody id="admin-vehicles-tbody"></tbody></table></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Маршруты -->
-  <div class="tab-content" id="tab-admin-sites">
-    <div class="content-area">
-      <div class="card">
-        <div class="card-header"><h3>📍 Контейнерные площадки</h3><button class="btn btn-primary btn-sm" onclick="App.adminAddSite()">+ Добавить</button></div>
-        <div class="table-wrap"><table><thead><tr><th>Название</th><th>Район</th><th>Адрес</th><th>Радиус</th><th></th></tr></thead><tbody id="admin-sites-tbody"></tbody></table></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Наряды -->
-  <div class="tab-content" id="tab-admin-orders">
-    <div class="content-area">
-      <div class="card">
-        <div class="card-header"><h3>📋 Все наряды</h3></div>
-        <div class="table-wrap"><table><thead><tr><th>№</th><th>Дата</th><th>Район</th><th>Водитель</th><th>ТС</th><th>Выполн.</th><th>Статус</th><th></th></tr></thead><tbody id="admin-orders-tbody"></tbody></table></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Роли -->
-  <div class="tab-content" id="tab-admin-roles">
-    <div class="content-area">
-      <div class="card">
-        <div class="card-header"><h3>🎭 Управление ролями</h3></div>
-        <div class="table-wrap"><table><thead><tr><th>Сотрудник</th><th>Логин</th><th>Текущая роль</th><th>Изменить роль</th></tr></thead><tbody id="admin-roles-tbody"></tbody></table></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Статусы -->
-  <div class="tab-content" id="tab-admin-status">
-    <div class="content-area">
-      <div class="card">
-        <div class="card-header"><h3>🔄 Статусы нарядов</h3></div>
-        <div class="table-wrap"><table><thead><tr><th>Наряд</th><th>Дата</th><th>Водитель</th><th>Статус</th><th>Изменить</th></tr></thead><tbody id="admin-status-tbody"></tbody></table></div>
-      </div>
-      <div class="card" style="margin-top:16px">
-        <div class="card-header"><h3>🔄 Статусы визитов</h3></div>
-        <div class="card-body">
-          <div class="form-group"><label>Выберите наряд</label>
-            <select id="admin-visit-order-sel" onchange="App.renderAdminVisitStatuses()"><option value="">— Выберите наряд —</option></select>
-          </div>
-        </div>
-        <div class="table-wrap"><table><thead><tr><th>Площадка</th><th>Статус</th><th>Изменить</th></tr></thead><tbody id="admin-visits-tbody"></tbody></table></div>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- MODAL: Admin Form -->
-<div class="modal-overlay" id="modal-admin-form">
-  <div class="modal" style="max-width:480px">
-    <div class="modal-header">
-      <h3 id="admin-form-title">Редактирование</h3>
-      <button class="btn-icon" onclick="App.closeModal('modal-admin-form')">✕</button>
-    </div>
-    <div class="modal-body" id="admin-form-body"></div>
-    <div class="modal-footer">
-      <button class="btn btn-outline btn-sm" onclick="App.closeModal('modal-admin-form')">Отмена</button>
-      <button class="btn btn-primary btn-sm" onclick="App.adminFormSave()">Сохранить</button>
-    </div>
-  </div>
-</div>
-
-<div id="toast"></div>
+<dialog id="modal" class="modal">
+  <div class="modal-head"><h2 id="modal-title"></h2><button class="icon-btn" data-action="closeModal" aria-label="Закрыть"><i data-icon="close"></i></button></div>
+  <div class="modal-body" id="modal-body"></div>
+  <div class="modal-foot" id="modal-foot"></div>
+</dialog>
+<div id="toast" popover="manual" role="status" aria-live="polite"></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
@@ -561,10 +251,16 @@
 <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.0/package/dist/xlsx.full.min.js"></script>
 <script src="supabase-config.js"></script>
 <script src="data.js"></script>
-<script src="supabase-sync.js"></script>
-<script src="https://cdn.sheetjs.com/xlsx-0.20.0/package/dist/xlsx.full.min.js"></script>
+<script src="cloud.js"></script>
+<script src="ui.js"></script>
+<script src="maps.js"></script>
+<script src="driver.js"></script>
+<script src="dispatcher.js"></script>
+<script src="manager.js"></script>
+<script src="admin.js"></script>
 <script src="main.js"></script>
 </body>
 </html>

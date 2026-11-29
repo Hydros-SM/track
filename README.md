@@ -1,1 +1,28 @@
-# track
+# ТБО Мониторинг
+
+Наряды, техника и фотофиксация вывоза ТБО, г. Рудный. HTML, CSS и JavaScript без сборки, база и вход — Supabase.
+
+## Настройка Supabase
+
+1. SQL Editor: один раз выполнить `supabase/schema.sql`, затем при желании `supabase/seed.sql` (демо-площадки и машины).
+2. Authentication → Users → Add user: `admin@tazaqala.com`, свой пароль, отметить Auto Confirm User.
+3. Назначить роль администратора (SQL Editor):
+
+   ```sql
+   insert into public.profiles (id, name, username, role)
+   select id, 'Администратор', 'admin', 'admin' from auth.users where email = 'admin@tazaqala.com';
+   ```
+
+4. Authentication → отключить самостоятельную регистрацию (Allow new users to sign up).
+5. Edge Functions → создать функцию `admin-users` из `supabase/functions/admin-users/index.ts`. Через неё администратор добавляет сотрудников.
+6. Адрес проекта и publishable-ключ записать в `supabase-config.js`.
+
+`supabase/test-rls.sql` проверяет права ролей; результат выводится сообщением об ошибке, данные отменяются.
+
+## Локальное демо без облака
+
+В `supabase-config.js` сделать `SUPABASE_URL` и `SUPABASE_KEY` пустыми строками.
+
+## Секреты
+
+В репозитории может лежать только publishable-ключ. Ключи `service_role` и `sb_secret_…`, пароли и строки подключения к базе добавлять нельзя.

@@ -14,6 +14,12 @@ function genId() {
   return Math.random().toString(36).slice(2, 10);
 }
 
+// Дата YYYY-MM-DD по местному времени устройства (toISOString дала бы дату по UTC)
+function localDate(d = new Date()) {
+  const pad = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
 function seedDatabase() {
   const users = [
     { id: 'u0', name: 'Администратор', role: 'admin', username: 'admin', password: 'admin' },
@@ -48,9 +54,9 @@ function seedDatabase() {
     { id: 's15', name: 'мкр. Восточный, 8', address: 'мкр. Восточный, 8', district: 'Восточный', lat: 52.9558, lng: 63.1438, geofenceRadius: 80 }
   ];
 
-  const today = new Date().toISOString().split('T')[0];
-  const yesterday = new Date(Date.now() - 86400000).toISOString().split('T')[0];
-  const twoDaysAgo = new Date(Date.now() - 172800000).toISOString().split('T')[0];
+  const today = localDate();
+  const yesterday = localDate(new Date(Date.now() - 86400000));
+  const twoDaysAgo = localDate(new Date(Date.now() - 172800000));
 
   const orders = [
     { id: 'o1', number: 125, date: today, district: 'Северный', vehicleId: 'v1', driverId: 'u3', sites: ['s1', 's2', 's3', 's4'], notes: 'Начать с дома 5. Осторожно у д.18 — яма на въезде.', status: 'in_progress', createdBy: 'u1', createdAt: new Date(Date.now() - 7200000).toISOString() },
@@ -93,12 +99,18 @@ function seedDatabase() {
     { id: 'viol3', orderId: 'o1', siteId: 's2', type: 'no_photo', description: 'Площадка посещена, но фотоотчёт отсутствует', timestamp: new Date(Date.now() - 1800000).toISOString(), driverId: 'u3' }
   ];
 
-  localStorage.setItem(DB_KEYS.USERS, JSON.stringify(users));
-  localStorage.setItem(DB_KEYS.VEHICLES, JSON.stringify(vehicles));
-  localStorage.setItem(DB_KEYS.SITES, JSON.stringify(sites));
-  localStorage.setItem(DB_KEYS.ORDERS, JSON.stringify(orders));
-  localStorage.setItem(DB_KEYS.VISITS, JSON.stringify(visits));
-  localStorage.setItem(DB_KEYS.VIOLATIONS, JSON.stringify(violations));
+  // Заполняем только отсутствующие ключи: загруженное из облака не трогаем
+  const seed = {
+    [DB_KEYS.USERS]: users,
+    [DB_KEYS.VEHICLES]: vehicles,
+    [DB_KEYS.SITES]: sites,
+    [DB_KEYS.ORDERS]: orders,
+    [DB_KEYS.VISITS]: visits,
+    [DB_KEYS.VIOLATIONS]: violations
+  };
+  Object.entries(seed).forEach(([key, val]) => {
+    if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(val));
+  });
 }
 
 const Data = {
@@ -154,7 +166,7 @@ const Data = {
   getOrderById(id) { return this._get(DB_KEYS.ORDERS).find(o => o.id === id); },
   getOrdersByDriver(driverId) { return this._get(DB_KEYS.ORDERS).filter(o => o.driverId === driverId); },
   getTodayOrders() {
-    const today = new Date().toISOString().split('T')[0];
+    const today = localDate();
     return this._get(DB_KEYS.ORDERS).filter(o => o.date === today);
   },
   createOrder(order) {
@@ -240,8 +252,24 @@ const Data = {
     if (i !== -1) { list[i] = { ...list[i], ...updates }; this._set(DB_KEYS.VISITS, list); }
   },
 
+  // Приводит визиты наряда в соответствие с маршрутом и машиной
+  replaceVisits(orderId, siteIds, vehicleId) {
+    const list = this._get(DB_KEYS.VISITS);
+    const own = list.filter(v => v.orderId === orderId);
+    const next = siteIds.map(siteId => {
+      const old = own.find(v => v.siteId === siteId);
+      return old ? { ...old, vehicleId } : { id: genId(), orderId, siteId, vehicleId, status: 'pending', arrivedAt: null, completedAt: null, photoBefore: null, photoAfter: null, lat: null, lng: null };
+    });
+    this._set(DB_KEYS.VISITS, [...list.filter(v => v.orderId !== orderId), ...next]);
+  },
+
   // Violations
   getViolations() { return this._get(DB_KEYS.VIOLATIONS); },
+  updateViolation(id, updates) {
+    const list = this._get(DB_KEYS.VIOLATIONS);
+    const i = list.findIndex(v => v.id === id);
+    if (i !== -1) { list[i] = { ...list[i], ...updates }; this._set(DB_KEYS.VIOLATIONS, list); }
+  },
   addViolation(viol) {
     const list = this._get(DB_KEYS.VIOLATIONS);
     viol.id = genId();
@@ -251,11 +279,78 @@ const Data = {
     return viol;
   },
 
+  // ─── Локальный демо-режим (в облачном эти методы заменяет cloud.js) ─
+  passwordMin: 4,
+  status: () => 'local',
+  async signIn(username, password) {
+    const user = this.login(username, password);
+    if (user) this.setSession(user);
+    return user;
+  },
+  async restore() {
+    const session = this.getSession();
+    return (session && this.getUserById(session.id)) || null;
+  },
+  async signOut() { this.clearSession(); },
+
+  async startOrder(orderId) {
+    const order = this.getOrderById(orderId);
+    if (!order || order.status !== 'pending') return false;
+    this.replaceVisits(orderId, order.sites, order.vehicleId);
+    this.updateOrder(orderId, { status: 'in_progress' });
+    this.updateVehicle(order.vehicleId, { status: 'en_route' });
+    return true;
+  },
+  async arrive(visitId, pos, distance) {
+    const visit = this.getVisits().find(v => v.id === visitId);
+    if (!visit || visit.status !== 'pending') return false;
+    this.updateVisit(visitId, { status: 'in_progress', arrivedAt: new Date().toISOString(), lat: pos ? pos.lat : null, lng: pos ? pos.lng : null, arriveDistance: distance });
+    this.updateVehicle(this.getOrderById(visit.orderId).vehicleId, { status: 'at_site', ...(pos || {}) });
+    return true;
+  },
+  // Закрывает наряд, когда не осталось начатых и новых площадок
+  _advance(orderId) {
+    const order = this.getOrderById(orderId);
+    const visits = this.getVisitsByOrder(orderId);
+    const started = visits.some(v => v.status === 'in_progress');
+    const open = started || visits.some(v => v.status === 'pending');
+    if (!open) this.updateOrder(orderId, { status: 'completed' });
+    this.updateVehicle(order.vehicleId, { status: !open ? 'idle' : started ? 'at_site' : 'en_route' });
+  },
+  async completeVisit(visitId) {
+    const visit = this.getVisits().find(v => v.id === visitId);
+    if (!visit || visit.status !== 'in_progress' || !visit.photoAfter) return false;
+    this.updateVisit(visitId, { status: 'completed', completedAt: new Date().toISOString() });
+    this._advance(visit.orderId);
+    return true;
+  },
+  async skipVisit(visitId, reason) {
+    const visit = this.getVisits().find(v => v.id === visitId);
+    if (!visit || (visit.status !== 'pending' && visit.status !== 'in_progress')) return false;
+    this.updateVisit(visitId, { status: 'skipped', skipReason: reason });
+    this.addViolation({ orderId: visit.orderId, siteId: visit.siteId, type: 'missed_site', description: reason, driverId: this.getOrderById(visit.orderId).driverId });
+    this._advance(visit.orderId);
+    return true;
+  },
+  async setPhoto(visit, kind, dataUrl) {
+    this.updateVisit(visit.id, { [kind === 'before' ? 'photoBefore' : 'photoAfter']: dataUrl });
+    const fresh = this.getVisits().find(v => v.id === visit.id);
+    const reported = this.getViolations().some(v => v.type === 'no_photo' && v.orderId === visit.orderId && v.siteId === visit.siteId);
+    if (kind === 'after' && fresh && !fresh.photoBefore && !reported) {
+      this.addViolation({ orderId: visit.orderId, siteId: visit.siteId, type: 'no_photo', description: 'Отсутствует фото ДО уборки', driverId: this.getOrderById(visit.orderId).driverId });
+    }
+    return true;
+  },
+  async reportPosition(vehicleId, pos, speed) {
+    this.updateVehicle(vehicleId, { ...pos, speed, lastGpsAt: new Date().toISOString() });
+  },
+  async photoUrl(value) { return value || ''; },
+
   // Stats helpers
   getStats() {
     const orders = this.getOrders();
     const visits = this.getVisits();
-    const today = new Date().toISOString().split('T')[0];
+    const today = localDate();
     const todayOrders = orders.filter(o => o.date === today);
     const todayVisits = visits.filter(v => todayOrders.find(o => o.id === v.orderId));
     return {
