@@ -113,19 +113,24 @@ const Admin = (() => {
   function renderVehicles() {
     const rows = Data.getVehicles().map(v => ({ v, d: Data.getUserById(v.driverId) }))
       .filter(({ v, d }) => match('admin-vehicles', v.number, v.model, d ? d.name : ''))
-      .map(({ v, d }) => html`<tr><td>${UI.plate(v.number)}</td><td>${v.model}</td><td>${UI.shortName(d && d.name)}</td><td>${UI.vehicleBadge(v.status)}</td>${rowTools('editVehicle', 'deleteVehicle', v.id)}</tr>`);
-    set('admin-vehicles', table(['Номер', 'Модель', 'Водитель', 'Статус', ''], rows));
+      .map(({ v, d }) => html`<tr><td>${UI.plate(v.number)}</td><td>${v.model}</td><td>${UI.shortName(d && d.name)}</td><td>${Waste.typeList(v.wasteTypes)}</td><td class="num">${v.bodyVolume ? `${v.bodyVolume} м³` : '—'}</td><td>${UI.vehicleBadge(v.status)}</td>${rowTools('editVehicle', 'deleteVehicle', v.id)}</tr>`);
+    set('admin-vehicles', table(['Номер', 'Модель', 'Водитель', 'Отходы', 'Кузов', 'Статус', ''], rows));
   }
 
   function vehicleForm(vehicle) {
     const v = vehicle || {};
     form(vehicle ? 'Машина' : 'Новая машина', html`
       ${field('vf-num', 'Гос. номер', v.number)}${field('vf-model', 'Модель', v.model)}
-      <label class="field"><span>Водитель</span><select id="vf-driver">${option('', 'Не назначен', '')}${Data.getDrivers().map(d => option(d.id, d.name, v.driverId))}</select></label>`,
+      <label class="field"><span>Водитель</span><select id="vf-driver">${option('', 'Не назначен', '')}${Data.getDrivers().map(d => option(d.id, d.name, v.driverId))}</select></label>
+      ${Waste.vehicleFields(v)}
+      ${vehicle && html`<button type="button" class="btn btn-ghost btn-sm" data-action="vehicleHistory" data-id="${v.id}">История изменений</button>`}`,
     () => {
       const data = { number: val('vf-num'), model: val('vf-model') };
       if (!data.number || !data.model) return fail('Заполните номер и модель');
       if (Data.getVehicles().some(x => x.id !== v.id && x.number.toLowerCase() === data.number.toLowerCase())) return fail('Машина с таким номером уже есть');
+      const settings = Waste.readVehicle();
+      if (!settings) return false;
+      Object.assign(data, settings);
       const driverId = $('vf-driver').value;
       let id = v.id;
       if (vehicle) Data.updateVehicle(id, data);
@@ -197,7 +202,7 @@ const Admin = (() => {
   const actions = {
     addUser: () => userForm(), editUser: ({ id }) => userForm(Data.getUserById(id)), deleteUser,
     addVehicle: () => vehicleForm(), editVehicle: ({ id }) => vehicleForm(Data.getVehicleById(id)), deleteVehicle,
-    editVisits, deleteOrder
+    editVisits, deleteOrder, vehicleHistory: ({ id }) => Waste.vehicleHistory(id)
   };
 
   return { views, actions, changes, init, leave };

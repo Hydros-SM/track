@@ -18,19 +18,20 @@ const Dispatcher = (() => {
     const driver = Data.getUserById(o.driverId);
     return html`<button class="order tone-${UI.tone(o.status)}" data-action="${action}" data-id="${o.id}">
       <span class="order-top"><span class="order-num">№${o.number}</span>${UI.statusBadge(o.status)}</span>
-      <span class="order-top"><b>${o.district} район</b><span class="muted small">${UI.date(o.date)}</span></span>
+      <span class="order-top"><b>${o.district}</b><span class="muted small">${UI.date(o.date)}</span></span>
+      ${o.wasteTypeId && html`<span>${Waste.typeTag(o.wasteTypeId)}</span>`}
       <span class="progress"><i style="width:${done / total * 100}%"></i><i class="skip" style="width:${skipped / total * 100}%"></i></span>
       <span class="order-meta">${UI.plate(vehicle && vehicle.number)}<span>${UI.shortName(driver && driver.name)}</span><span>${done} из ${o.sites.length} площадок</span></span>
     </button>`;
   }
 
-  function stopRow(i, site, visit, { action, id, current, tools } = {}) {
+  function stopRow(i, site, visit, { action, id, current, tools, waste } = {}) {
     const st = visit ? visit.status : 'pending';
     const mark = st === 'completed' ? '✓' : st === 'skipped' ? '✕' : i + 1;
     const cls = `stop tone-${UI.tone(st)} ${st === 'completed' || st === 'skipped' ? 'done' : ''} ${st === 'in_progress' ? 'active-stop' : ''} ${current ? 'current' : ''}`;
     const info = html`<span class="stop-num">${mark}</span><span class="stop-info">
       <b>${site ? site.name : 'Площадка удалена'}</b><span>${site ? site.address : ''}</span>
-      ${site && site.containerCount > 0 && html`<span>Контейнеры: ${Sites.containers(site)}</span>`}
+      ${site && Sites.containers(site, waste) && html`<span>Контейнеры: ${Sites.containers(site, waste)}</span>`}
       ${visit && visit.arrivedAt && html`<span>Прибыл ${UI.time(visit.arrivedAt)}${visit.completedAt && ` · выполнено ${UI.time(visit.completedAt)}`}${visit.arriveDistance > (site ? site.geofenceRadius : Infinity) && ` · в ${UI.meters(visit.arriveDistance)} от площадки`}</span>`}
       ${visit && visit.skipReason && html`<span>Причина: ${visit.skipReason}</span>`}
     </span>`;
@@ -55,12 +56,13 @@ const Dispatcher = (() => {
       title: `Наряд №${order.number} · ${order.district}`,
       body: html`<div class="facts">
           <div><span>Водитель</span><b>${driver ? driver.name : '—'}</b></div><div><span>Машина</span>${UI.plate(vehicle && vehicle.number)}</div>
-          <div><span>Дата</span><b>${UI.date(order.date)}</b></div><div><span>Статус</span>${UI.statusBadge(order.status)}</div></div>
+          <div><span>Дата</span><b>${UI.date(order.date)}</b></div><div><span>Статус</span>${UI.statusBadge(order.status)}</div>
+          <div><span>Отходы</span>${order.wasteTypeId ? Waste.typeTag(order.wasteTypeId) : 'не указаны'}</div></div>
         ${order.notes && html`<div class="note">${order.notes}</div>`}
         <ol class="stops">${order.sites.map((siteId, i) => {
           const v = visits.find(x => x.siteId === siteId);
           const photos = v && (v.photoBefore || v.photoAfter) && html`<button class="icon-btn" data-action="openPhotos" data-order="${id}" data-site="${siteId}" title="Фотоотчёт">${icon('camera')}</button>`;
-          return stopRow(i, Data.getSiteById(siteId), v, { tools: photos });
+          return stopRow(i, Data.getSiteById(siteId), v, { tools: photos, waste: order.wasteTypeId });
         })}</ol>`,
       actions: App.canEditOrders() ? actions : [{ label: 'Закрыть', kind: 'btn-accent' }]
     });
@@ -138,7 +140,8 @@ const Dispatcher = (() => {
   const options = (items, first) => [html`<option value="">${first}</option>`, items.map(([v, l]) => html`<option value="${v}">${l}</option>`)];
 
   function fillSelects() {
-    const keep = ['order-driver', 'order-vehicle', 'site-district'].map(id => [id, value(id)]);
+    const keep = ['order-driver', 'order-vehicle', 'site-district', 'order-waste'].map(id => [id, value(id)]);
+    set('order-waste', options(Waste.types().filter(t => t.active !== false).map(t => [t.id, t.name]), 'Не указан (все контейнеры)'));
     set('order-driver', options(Data.getDrivers().map(d => [d.id, d.name]), 'Выберите водителя'));
     set('order-vehicle', options(Data.getVehicles().map(v => [v.id, `${v.number} · ${v.model}`]), 'Выберите машину'));
     set('site-district', options([...new Set(Data.getSites().map(x => x.district))].map(d => [d, d]), 'Все районы'));
@@ -174,9 +177,12 @@ const Dispatcher = (() => {
   function addDue() {
     const day = value('order-date') || localDate();
     const district = value('site-district');
-    const covered = Sites.coveredIds(day);
-    const add = Sites.dueSites(day).filter(x => (!district || x.district === district) && !covered.has(x.id) && !s.route.includes(x.id));
+    const waste = value('order-waste');
+    if (!waste && new Set(Sites.dueStreams(day).map(c => c.wasteTypeId)).size > 1) { UI.toast('В этот день вывозят разные отходы: сначала выберите тип', 'warn'); return; }
+    const covered2 = Sites.coveredIds(day, waste);
+    const add = Sites.dueSites(day, waste).filter(x => (!district || x.district === district) && !covered2.has(x.id) && !s.route.includes(x.id));
     if (!add.length) { UI.toast('По графику на эту дату добавить нечего', 'warn'); return; }
+    if (!waste) $('order-waste').value = (Sites.dueStreams(day)[0] || {}).wasteTypeId || '';
     s.route.push(...add.map(x => x.id));
     renderPicker();
     renderRoute();
@@ -233,6 +239,7 @@ const Dispatcher = (() => {
     $('order-driver').value = order.driverId;
     $('order-vehicle').value = order.vehicleId;
     $('order-notes').value = order.notes || '';
+    $('order-waste').value = order.wasteTypeId || '';
   }
 
   function resetOrderForm() {
@@ -260,7 +267,10 @@ const Dispatcher = (() => {
     const count = {};
     sites.forEach(id => { const d = Data.getSiteById(id).district; count[d] = (count[d] || 0) + 1; });
     const district = Object.keys(count).sort((a, b) => count[b] - count[a])[0];
-    const fields = { date, district, driverId, vehicleId, sites, notes: value('order-notes').trim() };
+    const wasteTypeId = value('order-waste') || null;
+    const car = Data.getVehicleById(vehicleId);
+    if (wasteTypeId && car && !Waste.accepts(car.wasteTypes, wasteTypeId)) { UI.toast(`Машина ${car.number} не возит «${Waste.typeName(wasteTypeId)}»`, 'warn'); return; }
+    const fields = { date, district, driverId, vehicleId, sites, wasteTypeId, notes: value('order-notes').trim() };
     let order;
     if (s.editingId) {
       order = Data.getOrderById(s.editingId);

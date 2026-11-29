@@ -3,13 +3,13 @@
 // Ядро: вход, навигация, общие события и обновление экрана
 const App = (() => {
   const { $, html, set, icon } = UI;
-  const MODULES = [Driver, Dispatcher, Sites, Manager, Admin];
+  const MODULES = [Driver, Dispatcher, Sites, Waste, Manager, Admin];
   const VIEWS = Object.assign({}, ...MODULES.map(m => m.views));
   const ROLE_VIEWS = {
     driver: Driver.views,
-    dispatcher: { ...Dispatcher.views, ...Sites.views },
+    dispatcher: { ...Dispatcher.views, ...Sites.views, ...Waste.views },
     manager: Manager.views,
-    admin: { ...Admin.views, ...Sites.views }
+    admin: { ...Admin.views, ...Sites.views, ...Waste.views }
   };
 
   let user = null;

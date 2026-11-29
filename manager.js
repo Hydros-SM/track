@@ -123,12 +123,12 @@ const Manager = (() => {
     set('report-content', html`<div class="card-body">
       <div><h2>Отчёт за ${periodTitle()}</h2><p class="muted small">г. Рудный · составлен ${new Date().toLocaleString('ru-RU')}</p></div>
       <div class="kpi-strip">${summary(data)}</div>
-      ${data.orders.length ? html`<div class="table-wrap"><table><thead><tr><th>Наряд</th><th>Дата</th><th>Район</th><th>Водитель</th><th>Машина</th><th>Выполнено</th><th>Пропущено</th><th>Статус</th></tr></thead><tbody>
+      ${data.orders.length ? html`<div class="table-wrap"><table><thead><tr><th>Наряд</th><th>Дата</th><th>Участок</th><th>Отходы</th><th>Водитель</th><th>Машина</th><th>Выполнено</th><th>Пропущено</th><th>Статус</th></tr></thead><tbody>
         ${data.orders.map(o => {
           const v = data.visits.filter(x => x.orderId === o.id);
           const driver = Data.getUserById(o.driverId);
           const vehicle = Data.getVehicleById(o.vehicleId);
-          return html`<tr><td class="num">№${o.number}</td><td>${UI.date(o.date)}</td><td>${o.district}</td><td>${UI.shortName(driver && driver.name)}</td><td>${UI.plate(vehicle && vehicle.number)}</td>
+          return html`<tr><td class="num">№${o.number}</td><td>${UI.date(o.date)}</td><td>${o.district}</td><td>${Waste.typeTag(o.wasteTypeId) || '—'}</td><td>${UI.shortName(driver && driver.name)}</td><td>${UI.plate(vehicle && vehicle.number)}</td>
             <td class="num">${count(v, 'completed')} из ${v.length}</td><td class="num">${count(v, 'skipped')}</td><td>${UI.statusBadge(o.status)}</td></tr>`;
         })}</tbody></table></div>` : UI.empty('file', 'За период нет нарядов')}
       ${data.violations.length > 0 && html`<div><h2>Нарушения</h2>${data.violations.map(v => {
@@ -141,7 +141,7 @@ const Manager = (() => {
 
   function reportRows() {
     const { orders, visits } = period();
-    const rows = [['Наряд', 'Дата', 'Район', 'Водитель', 'ТС', 'Площадка', 'Адрес', 'Статус', 'Прибыл', 'Выполнен', 'Фото', 'Причина пропуска', 'Контейнеров', 'Тип контейнеров']];
+    const rows = [['Наряд', 'Дата', 'Район', 'Водитель', 'ТС', 'Площадка', 'Адрес', 'Статус', 'Прибыл', 'Выполнен', 'Фото', 'Причина пропуска', 'Тип отходов', 'Контейнеры']];
     orders.forEach(o => {
       const driver = Data.getUserById(o.driverId);
       const vehicle = Data.getVehicleById(o.vehicleId);
@@ -151,7 +151,7 @@ const Manager = (() => {
         rows.push([`№${o.number}`, UI.date(o.date), o.district, driver ? driver.name : '', vehicle ? vehicle.number : '',
           site ? site.name : 'Площадка удалена', site ? site.address : '', UI.statusLabel(v.status),
           UI.time(v.arrivedAt), UI.time(v.completedAt), v.photoBefore || v.photoAfter ? 'Да' : 'Нет', v.skipReason || '',
-          site && site.containerCount ? String(site.containerCount) : '', site ? site.containerType || '' : '']);
+          Waste.typeName(o.wasteTypeId), site ? Sites.containers(site, o.wasteTypeId) : '']);
       });
     });
     // защита от формул в табличных редакторах
@@ -171,7 +171,7 @@ const Manager = (() => {
   function exportExcel() {
     if (typeof XLSX === 'undefined') { UI.toast('Excel недоступен, перезагрузите страницу', 'warn'); return; }
     const ws = XLSX.utils.aoa_to_sheet(reportRows());
-    ws['!cols'] = [10, 12, 14, 24, 12, 28, 32, 12, 10, 10, 6, 32, 12, 24].map(wch => ({ wch }));
+    ws['!cols'] = [10, 12, 14, 24, 12, 28, 32, 12, 10, 10, 6, 32, 20, 40].map(wch => ({ wch }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Отчёт');
     XLSX.writeFile(wb, fileName('xlsx'));

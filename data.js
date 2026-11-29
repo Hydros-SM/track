@@ -8,8 +8,18 @@ const DB_KEYS = {
   VISITS: 'tbo_visits',
   VIOLATIONS: 'tbo_violations',
   SESSION: 'tbo_session',
-  ROUTES: 'tbo_routes' // кто обслуживает участок; id — название участка
+  ROUTES: 'tbo_routes', // кто обслуживает участок по типу отходов; id — «участок|тип»
+  TYPES: 'tbo_waste_types',
+  DUMPS: 'tbo_dumpsites',
+  STREAMS: 'tbo_site_containers', // контейнеры площадки: по строке на тип отходов
+  HISTORY: 'tbo_vehicle_history'
 };
+
+const DEFAULT_WASTE_TYPES = [
+  ['household', 'Бытовой мусор', '#5b6066'], ['plastic', 'Пластик', '#e0a100'], ['paper', 'Бумага', '#2368c4'],
+  ['glass', 'Стеклотара', '#1f8a55'], ['construction', 'Строительный мусор', '#a4552b']
+].map(([id, name, color]) => ({ id, name, color, density: null, active: true }));
+const VEHICLE_SETTINGS = ['number', 'model', 'wasteTypes', 'bodyVolume', 'payload', 'compaction', 'fuelPer100', 'fuelPerLift', 'winterPercent'];
 
 function genId() {
   return Math.random().toString(36).slice(2, 10);
@@ -125,6 +135,19 @@ const Data = {
         this._set(DB_KEYS.USERS, users);
       }
     }
+    this._upgradeLocal();
+  },
+
+  // Демо-режим: справочник отходов и перенос старых полей площадок в контейнеры по типам
+  _upgradeLocal() {
+    if (!localStorage.getItem(DB_KEYS.TYPES)) localStorage.setItem(DB_KEYS.TYPES, JSON.stringify(DEFAULT_WASTE_TYPES));
+    if (!localStorage.getItem(DB_KEYS.STREAMS)) {
+      const streams = this.getSites().filter(s => s.containerCount > 0 || (s.scheduleDays || []).length).map(s => ({
+        id: genId(), siteId: s.id, wasteTypeId: 'household', kind: s.containerType || '', count: s.containerCount || 0,
+        scheduleDays: s.scheduleDays || [], scheduleTime: s.scheduleTime || '', active: true
+      }));
+      localStorage.setItem(DB_KEYS.STREAMS, JSON.stringify(streams));
+    }
   },
 
   reset() {
@@ -155,7 +178,19 @@ const Data = {
   updateVehicle(id, updates) {
     const list = this._get(DB_KEYS.VEHICLES);
     const i = list.findIndex(v => v.id === id);
-    if (i !== -1) { list[i] = { ...list[i], ...updates }; this._set(DB_KEYS.VEHICLES, list); }
+    if (i === -1) return;
+    // в облаке историю настроек пишет база
+    if (!sbEnabled) {
+      const changes = {};
+      VEHICLE_SETTINGS.forEach(key => {
+        if (key in updates && JSON.stringify(updates[key] ?? null) !== JSON.stringify(list[i][key] ?? null)) changes[key] = [list[i][key] ?? null, updates[key] ?? null];
+      });
+      if (Object.keys(changes).length) {
+        this._set(DB_KEYS.HISTORY, [...this.getVehicleHistory(), { id: genId(), vehicleId: id, changedAt: new Date().toISOString(), changedBy: (this.getSession() || {}).id, changes }]);
+      }
+    }
+    list[i] = { ...list[i], ...updates };
+    this._set(DB_KEYS.VEHICLES, list);
   },
 
   // Sites
@@ -233,7 +268,35 @@ const Data = {
     if (i !== -1) { list[i] = { ...list[i], ...updates }; this._set(DB_KEYS.SITES, list); }
   },
   deleteSite(id) {
+    this._set(DB_KEYS.STREAMS, this.getStreams().filter(c => c.siteId !== id));
     this._set(DB_KEYS.SITES, this._get(DB_KEYS.SITES).filter(s => s.id !== id));
+  },
+
+  // Справочники: типы отходов и точки выгрузки
+  _add(key, row) { row.id = genId(); this._set(key, [...this._get(key), row]); return row; },
+  _update(key, id, updates) { this._set(key, this._get(key).map(r => r.id === id ? { ...r, ...updates } : r)); },
+  _remove(key, id) { this._set(key, this._get(key).filter(r => r.id !== id)); },
+  getWasteTypes() { return this._get(DB_KEYS.TYPES); },
+  addWasteType(row) { return this._add(DB_KEYS.TYPES, row); },
+  updateWasteType(id, updates) { this._update(DB_KEYS.TYPES, id, updates); },
+  deleteWasteType(id) { this._remove(DB_KEYS.TYPES, id); },
+  getDumpsites() { return this._get(DB_KEYS.DUMPS); },
+  addDumpsite(row) { return this._add(DB_KEYS.DUMPS, row); },
+  updateDumpsite(id, updates) { this._update(DB_KEYS.DUMPS, id, updates); },
+  deleteDumpsite(id) { this._remove(DB_KEYS.DUMPS, id); },
+  getVehicleHistory() { return this._get(DB_KEYS.HISTORY); },
+
+  // Контейнеры площадки. rows заменяет все строки площадки; строка того же типа сохраняет id
+  getStreams() { return this._get(DB_KEYS.STREAMS); },
+  getStreamsBySite(siteId) { return this.getStreams().filter(c => c.siteId === siteId); },
+  saveStreams(siteId, rows) {
+    const all = this.getStreams();
+    const own = all.filter(c => c.siteId === siteId);
+    const next = rows.map(row => {
+      const old = own.find(c => c.wasteTypeId === row.wasteTypeId);
+      return { active: true, kind: '', count: 0, scheduleDays: [], scheduleTime: '', ...old, ...row, siteId, id: old ? old.id : genId() };
+    });
+    this._set(DB_KEYS.STREAMS, [...all.filter(c => c.siteId !== siteId), ...next]);
   },
 
   // Visits
@@ -349,42 +412,47 @@ const Data = {
 
   // ─── Участки и наряды по графику ─
   getRoutes() { return this._get(DB_KEYS.ROUTES); },
-  getRoute(district) { return this.getRoutes().find(r => r.id === district); },
-  setRoute(district, fields) {
+  getRoute(district, wasteTypeId) { return this.getRoutes().find(r => r.district === district && r.wasteTypeId === wasteTypeId); },
+  setRoute(district, wasteTypeId, fields) {
     const list = this.getRoutes();
-    const i = list.findIndex(r => r.id === district);
+    const i = list.findIndex(r => r.district === district && r.wasteTypeId === wasteTypeId);
     if (i !== -1) list[i] = { ...list[i], ...fields };
-    else list.push({ id: district, driverId: null, vehicleId: null, maxSites: 20, auto: false, ...fields });
+    else list.push({ id: `${district}|${wasteTypeId}`, district, wasteTypeId, driverId: null, vehicleId: null, maxSites: 20, auto: false, ...fields });
     this._set(DB_KEYS.ROUTES, list);
   },
   // Демо-версия серверной функции generate_orders
   async generateOrders(day, onlyAuto = false) {
     const iso = new Date(day + 'T12:00:00').getDay() || 7;
-    const covered = new Set(this.getOrders().filter(o => o.date === day).flatMap(o => o.sites));
-    const groups = {};
-    this.getSites().filter(s => s.active !== false && (s.scheduleDays || []).includes(iso) && !covered.has(s.id))
-      .forEach(s => { (groups[s.district] = groups[s.district] || []).push(s); });
     const result = { created: 0, sites: 0, unassigned: [] };
-    Object.keys(groups).sort().forEach(district => {
-      const route = this.getRoute(district) || {};
-      if (onlyAuto && !route.auto) return;
-      if (!route.driverId || !route.vehicleId) { result.unassigned.push(district); return; }
-      const rest = groups[district];
-      let from = this.getVehicleById(route.vehicleId) || rest[0];
-      while (rest.length) {
-        const chunk = [];
-        while (rest.length && chunk.length < (route.maxSites || 20)) {
-          const near = p => (p.lat - from.lat) ** 2 + ((p.lng - from.lng) * Math.cos(p.lat * Math.PI / 180)) ** 2;
-          let best = 0;
-          rest.forEach((p, i) => { if (near(p) < near(rest[best])) best = i; });
-          [from] = rest.splice(best, 1);
-          chunk.push(from.id);
+    const sites = this.getSites().filter(s => s.active !== false);
+    this.getWasteTypes().filter(t => t.active !== false).forEach(type => {
+      const covered = new Set(this.getOrders().filter(o => o.date === day && (!o.wasteTypeId || o.wasteTypeId === type.id)).flatMap(o => o.sites));
+      const due = new Set(this.getStreams().filter(c => c.active !== false && c.wasteTypeId === type.id && c.scheduleDays.includes(iso)).map(c => c.siteId));
+      const groups = {};
+      sites.filter(s => due.has(s.id) && !covered.has(s.id)).forEach(s => { (groups[s.district] = groups[s.district] || []).push(s); });
+      Object.keys(groups).sort().forEach(district => {
+        const route = this.getRoute(district, type.id) || {};
+        if (onlyAuto && !route.auto) return;
+        const car = route.vehicleId && this.getVehicleById(route.vehicleId);
+        const fits = car && (!(car.wasteTypes || []).length || car.wasteTypes.includes(type.id));
+        if (!route.driverId || !fits) { result.unassigned.push(`${district} — ${type.name}`); return; }
+        const rest = groups[district];
+        let from = car;
+        while (rest.length) {
+          const chunk = [];
+          while (rest.length && chunk.length < (route.maxSites || 20)) {
+            const near = p => (p.lat - from.lat) ** 2 + ((p.lng - from.lng) * Math.cos(p.lat * Math.PI / 180)) ** 2;
+            let best = 0;
+            rest.forEach((p, i) => { if (near(p) < near(rest[best])) best = i; });
+            [from] = rest.splice(best, 1);
+            chunk.push(from.id);
+          }
+          const order = this.createOrder({ date: day, district, driverId: route.driverId, vehicleId: route.vehicleId, sites: chunk, wasteTypeId: type.id, notes: 'Создан по графику', status: 'pending', auto: true });
+          this.replaceVisits(order.id, chunk, route.vehicleId);
+          result.created++;
+          result.sites += chunk.length;
         }
-        const order = this.createOrder({ date: day, district, driverId: route.driverId, vehicleId: route.vehicleId, sites: chunk, notes: 'Создан по графику', status: 'pending', auto: true });
-        this.replaceVisits(order.id, chunk, route.vehicleId);
-        result.created++;
-        result.sites += chunk.length;
-      }
+      });
     });
     return result;
   },

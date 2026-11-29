@@ -16,45 +16,75 @@ const Sites = (() => {
   const unique = list => [...new Set(list.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ru', { numeric: true }));
   const days = site => site.scheduleDays || [];
   const isActive = site => site.active !== false;
-  const containers = site => site.containerCount > 0 ? `${site.containerCount} × ${site.containerType || 'тип не указан'}` : '';
-  const scheduleText = site => {
-    const d = days(site);
-    if (!d.length) return 'не задан';
+  const streams = siteId => Data.getStreamsBySite(siteId);
+  const dayText = (d, time) => {
+    if (!d.length) return '';
     const text = d.length === 7 ? 'ежедневно' : [...d].sort().map(n => DAYS[n - 1]).join(', ');
-    return site.scheduleTime ? `${text} в ${site.scheduleTime}` : text;
+    return time ? `${text} в ${time}` : text;
   };
+  // wasteId — только этот тип отходов
+  const containers = (site, wasteId) => streams(site.id).filter(c => c.count > 0 && (!wasteId || c.wasteTypeId === wasteId))
+    .map(c => `${c.count} × ${c.kind || 'тип не указан'} (${Waste.typeName(c.wasteTypeId)})`).join('; ');
+  const containerCount = (site, wasteId) => streams(site.id).filter(c => !wasteId || c.wasteTypeId === wasteId).reduce((n, c) => n + (c.count || 0), 0);
+  const hasSchedule = site => streams(site.id).some(c => c.active !== false && c.scheduleDays.length);
+  const scheduleText = site => streams(site.id).filter(c => c.scheduleDays.length)
+    .map(c => `${Waste.typeName(c.wasteTypeId)}: ${dayText(c.scheduleDays, c.scheduleTime)}${c.active === false ? ' (отключён)' : ''}`).join('; ') || 'не задан';
   const openOrders = ids => Data.getOrders().filter(o => o.status !== 'completed' && o.sites.some(id => ids.includes(id)));
 
   const dayPicker = selected => html`<div class="days">${DAYS.map((label, i) => html`<label><input type="checkbox" data-day value="${i + 1}" ${selected.includes(i + 1) ? 'checked' : ''}><span>${label}</span></label>`)}</div>`;
-  const pickedDays = () => [...document.querySelectorAll('#modal [data-day]:checked')].map(x => Number(x.value));
+  const pickedDays = (root = $('modal')) => [...root.querySelectorAll('[data-day]:checked')].map(x => Number(x.value));
+  const kindOptions = selected => [option('', 'Не указан', selected), unique([...TYPES, selected]).map(t => option(t, t, selected))];
+  const wasteOptions = selected => Waste.types().filter(t => t.active !== false || t.id === selected).map(t => option(t.id, t.name, selected));
+
+  // Строка «тип отходов» в карточке площадки
+  function streamRow(c) {
+    const row = document.createElement('fieldset');
+    row.className = 'stream';
+    set(row, html`<div class="field-row"><label class="field"><span>Отходы</span><select data-s="wasteTypeId">${wasteOptions(c.wasteTypeId)}</select></label>
+        <label class="field"><span>Контейнеры</span><select data-s="kind">${kindOptions(c.kind || '')}</select></label></div>
+      <div class="field-row"><label class="field"><span>Количество</span><input data-s="count" type="number" min="0" max="100" value="${c.count || 0}"></label>
+        <label class="field"><span>Желательное время</span><input data-s="scheduleTime" type="time" value="${c.scheduleTime || ''}"></label></div>
+      <div class="field"><span>Дни вывоза</span>${dayPicker(c.scheduleDays || [])}</div>
+      <div class="field-row"><label class="check"><input type="checkbox" data-s="active" ${c.active !== false ? 'checked' : ''}>График действует</label>
+        <button type="button" class="btn btn-ghost btn-sm" data-remove>Убрать этот тип</button></div>`);
+    row.querySelector('[data-remove]').addEventListener('click', () => row.remove());
+    return row;
+  }
+  function readStreams() {
+    return [...document.querySelectorAll('#sf-streams .stream')].map(row => {
+      const get = name => row.querySelector(`[data-s="${name}"]`);
+      return { wasteTypeId: get('wasteTypeId').value, kind: get('kind').value, count: Number(get('count').value || 0),
+        scheduleTime: get('scheduleTime').value, scheduleDays: pickedDays(row), active: get('active').checked };
+    });
+  }
   const districtList = () => html`<datalist id="district-options">${unique(Data.getSites().map(x => x.district)).map(d => html`<option value="${d}"></option>`)}</datalist>`;
 
   // ─── Список и карта ───────────────────────────────────────
   function filtered() {
     const q = val('sites-search').toLowerCase();
-    const [district, type, state] = ['sites-district', 'sites-type', 'sites-state'].map(val);
+    const [district, waste, state] = ['sites-district', 'sites-type', 'sites-state'].map(val);
     return Data.getSites().filter(x =>
       (!q || `${x.name} ${x.address} ${x.district} ${x.notes || ''}`.toLowerCase().includes(q)) &&
-      (!district || x.district === district) && (!type || x.containerType === type) &&
-      (!state || (state === 'noschedule' && !days(x).length) || (state === 'unverified' && x.verified === false) ||
-        (state === 'off' && !isActive(x)) || (state === 'nocontainers' && !(x.containerCount > 0))));
+      (!district || x.district === district) && (!waste || streams(x.id).some(c => c.wasteTypeId === waste)) &&
+      (!state || (state === 'noschedule' && !hasSchedule(x)) || (state === 'unverified' && x.verified === false) ||
+        (state === 'off' && !isActive(x)) || (state === 'nocontainers' && !containerCount(x))));
   }
 
   function refreshSelect(id, items, first) {
     const keep = $(id).value;
-    set(id, [option('', first, ''), items.map(x => option(x, x, ''))]);
-    $(id).value = items.includes(keep) ? keep : '';
+    set(id, [option('', first, ''), items.map(([value, label]) => option(value, label, ''))]);
+    $(id).value = items.some(([value]) => value === keep) ? keep : '';
   }
 
   function renderSites() {
     const all = Data.getSites();
-    refreshSelect('sites-district', unique(all.map(x => x.district)), 'Все участки');
-    refreshSelect('sites-type', unique(all.map(x => x.containerType)), 'Все типы');
+    refreshSelect('sites-district', unique(all.map(x => x.district)).map(d => [d, d]), 'Все участки');
+    refreshSelect('sites-type', Waste.types().map(t => [t.id, t.name]), 'Все отходы');
     const kpi = (n, label, t) => html`<div class="kpi tone-${t}"><b>${n}</b><span>${label}</span></div>`;
     set('sites-summary', [
       kpi(all.length, 'площадок', 'info'),
-      kpi(all.reduce((sum, x) => sum + (x.containerCount || 0), 0), 'контейнеров', 'ok'),
-      kpi(all.filter(x => isActive(x) && !days(x).length).length, 'без графика', 'warn'),
+      kpi(all.reduce((sum, x) => sum + containerCount(x), 0), 'контейнеров', 'ok'),
+      kpi(all.filter(x => isActive(x) && !hasSchedule(x)).length, 'без графика', 'warn'),
       kpi(all.filter(x => x.verified === false).length, 'не проверено на месте', 'bad')
     ]);
 
@@ -67,8 +97,8 @@ const Sites = (() => {
       ${list.map(x => html`<tr>
         <td><input type="checkbox" data-select="${x.id}" aria-label="Выбрать" ${s.selected.has(x.id) ? 'checked' : ''}></td>
         <td><b>${x.name}</b><div class="muted small">${x.address}</div></td>
-        <td>${x.district}</td><td>${containers(x) || html`<span class="muted">не указаны</span>`}</td>
-        <td>${scheduleText(x)}</td>
+        <td>${x.district}</td><td>${streams(x.id).length ? streams(x.id).map(c => html`<div>${Waste.typeTag(c.wasteTypeId)} <span class="small">${c.count} × ${c.kind || 'тип не указан'}</span></div>`) : html`<span class="muted">не указаны</span>`}</td>
+        <td class="small">${scheduleText(x)}</td>
         <td>${!isActive(x) ? UI.badge('Отключена', 'idle') : x.verified === false ? UI.badge('Проверить', 'warn') : UI.badge('Работает', 'ok')}</td>
         <td class="tools">
           <button class="icon-btn" data-action="showSite" data-id="${x.id}" title="Показать на карте" aria-label="Показать на карте">${icon('pin')}</button>
@@ -89,7 +119,7 @@ const Sites = (() => {
     s.map.invalidateSize();
     s.layer.clearLayers();
     list.forEach(x => {
-      const tone = !isActive(x) ? 'idle' : x.verified === false ? 'warn' : days(x).length ? 'ok' : 'info';
+      const tone = !isActive(x) ? 'idle' : x.verified === false ? 'warn' : hasSchedule(x) ? 'ok' : 'info';
       L.circleMarker([x.lat, x.lng], { radius: 8, color: '#fff', weight: 2, fillColor: Maps.color(tone), fillOpacity: 1 })
         .bindTooltip(Maps.toHtml(html`<b>${x.name}</b><br>${containers(x) || 'контейнеры не указаны'}<br>График: ${scheduleText(x)}`))
         .on('click', () => { if (!s.placing) siteForm(x); })
@@ -118,18 +148,15 @@ const Sites = (() => {
 
   // ─── Карточка площадки ────────────────────────────────────
   function siteForm(site, point) {
-    const x = site || { lat: point ? +point.lat.toFixed(6) : 52.9620, lng: point ? +point.lng.toFixed(6) : 63.1150, geofenceRadius: 80, containerCount: 1, containerType: TYPES[0], scheduleDays: [], scheduleTime: '', active: true, verified: true };
-    const types = unique([...TYPES, x.containerType]);
+    const x = site || { lat: point ? +point.lat.toFixed(6) : 52.9620, lng: point ? +point.lng.toFixed(6) : 63.1150, geofenceRadius: 80, active: true, verified: true };
     const field = (id, label, value, attrs = html``) => html`<label class="field"><span>${label}</span><input id="${id}" value="${value}" ${attrs}></label>`;
     const body = html`
       ${field('sf-name', 'Название', x.name || '')}${field('sf-addr', 'Адрес', x.address || '')}
       <div class="field-row">${field('sf-district', 'Участок', x.district || '', html`list="district-options"`)}${field('sf-radius', 'Радиус геозоны, м', x.geofenceRadius, html`type="number" min="20" max="300"`)}</div>${districtList()}
-      <div class="field-row">${field('sf-count', 'Количество контейнеров', x.containerCount || 0, html`type="number" min="0" max="100"`)}
-        <label class="field"><span>Тип контейнеров</span><select id="sf-type">${option('', 'Не указан', x.containerType || '')}${types.map(t => option(t, t, x.containerType))}</select></label></div>
-      <div class="field"><span>Дни вывоза</span>${dayPicker(days(x))}</div>
-      <div class="field-row">${field('sf-time', 'Желательное время', x.scheduleTime || '', html`type="time"`)}
-        <div><label class="check"><input type="checkbox" id="sf-active" ${isActive(x) ? 'checked' : ''}>Участвует в графике</label>
-        <label class="check"><input type="checkbox" id="sf-verified" ${x.verified !== false ? 'checked' : ''}>Проверена на месте</label></div></div>
+      <div class="field-row"><label class="check"><input type="checkbox" id="sf-active" ${isActive(x) ? 'checked' : ''}>Участвует в графике</label>
+        <label class="check"><input type="checkbox" id="sf-verified" ${x.verified !== false ? 'checked' : ''}>Проверена на месте</label></div>
+      <div class="field"><span>Контейнеры и график по типам отходов</span><div id="sf-streams"></div>
+        <button type="button" class="btn btn-ghost btn-sm" id="sf-add-stream">Добавить тип отходов</button></div>
       <label class="field"><span>Примечания</span><textarea id="sf-notes" rows="2">${x.notes || ''}</textarea></label>
       <p class="muted small">Нажмите на карту, чтобы уточнить точку.</p><div id="site-map" class="mini-map"></div>
       <div class="field-row">${field('sf-lat', 'Широта', x.lat, html`type="number" step="any"`)}${field('sf-lng', 'Долгота', x.lng, html`type="number" step="any"`)}</div>`;
@@ -140,18 +167,28 @@ const Sites = (() => {
       actions: [{ label: 'Отмена' }, { label: 'Сохранить', kind: 'btn-accent', run: () => {
         const data = {
           name: val('sf-name'), district: val('sf-district'), lat: parseFloat(val('sf-lat')), lng: parseFloat(val('sf-lng')),
-          geofenceRadius: Number(val('sf-radius')), containerCount: Number(val('sf-count') || 0), containerType: $('sf-type').value,
-          scheduleDays: pickedDays(), scheduleTime: val('sf-time'), active: $('sf-active').checked, verified: $('sf-verified').checked, notes: val('sf-notes')
+          geofenceRadius: Number(val('sf-radius')), active: $('sf-active').checked, verified: $('sf-verified').checked, notes: val('sf-notes')
         };
+        const rows = readStreams();
         data.address = val('sf-addr') || data.name;
         if (!data.name || !data.district) return fail('Укажите название и участок');
         if (!(Math.abs(data.lat) <= 90 && Math.abs(data.lng) <= 180)) return fail('Проверьте координаты');
         if (!(Number.isInteger(data.geofenceRadius) && data.geofenceRadius >= 20 && data.geofenceRadius <= 300)) return fail('Радиус — от 20 до 300 метров');
-        if (!(Number.isInteger(data.containerCount) && data.containerCount >= 0 && data.containerCount <= 100)) return fail('Контейнеров — от 0 до 100');
-        if (site) Data.updateSite(site.id, data); else Data.addSite({ ...data, source: 'manual' });
+        if (rows.some(c => !(Number.isInteger(c.count) && c.count >= 0 && c.count <= 100))) return fail('Контейнеров — от 0 до 100');
+        if (new Set(rows.map(c => c.wasteTypeId)).size !== rows.length) return fail('Каждый тип отходов указывается один раз');
+        const saved = site ? (Data.updateSite(site.id, data), site) : Data.addSite({ ...data, source: 'manual' });
+        Data.saveStreams(saved.id, rows);
         UI.toast('Площадка сохранена', 'ok');
         App.refresh();
       } }]
+    });
+    const current = site ? streams(site.id) : [{ wasteTypeId: (Waste.types().find(t => t.id === 'household') || Waste.types()[0] || {}).id, count: 1, kind: TYPES[0] }];
+    current.filter(c => c.wasteTypeId).forEach(c => $('sf-streams').appendChild(streamRow(c)));
+    $('sf-add-stream').addEventListener('click', () => {
+      const used = new Set(readStreams().map(c => c.wasteTypeId));
+      const free = Waste.types().find(t => t.active !== false && !used.has(t.id));
+      if (!free) { UI.toast('Все типы отходов уже добавлены', 'warn'); return; }
+      $('sf-streams').appendChild(streamRow({ wasteTypeId: free.id, count: 1 }));
     });
     mini = Maps.create('site-map', 16);
     mini.setView([x.lat, x.lng], 16);
@@ -183,11 +220,13 @@ const Sites = (() => {
       title: `Выбрано площадок: ${ids.length}`,
       body: html`<p class="muted small" style="margin-bottom:12px">Меняются только заполненные поля.</p>
         <label class="field"><span>Участок</span><input id="bf-district" list="district-options" placeholder="не менять"></label>${districtList()}
-        <div class="field-row"><label class="field"><span>Количество контейнеров</span><input id="bf-count" type="number" min="0" max="100" placeholder="не менять"></label>
-          <label class="field"><span>Тип контейнеров</span><select id="bf-type">${option('', 'не менять', '')}${TYPES.map(t => option(t, t, ''))}</select></label></div>
-        <label class="check"><input type="checkbox" id="bf-schedule">Изменить график</label>
+        <label class="field"><span>Контейнеры какого типа отходов менять</span><select id="bf-waste">${option('', 'не менять контейнеры', '')}${wasteOptions('')}</select></label>
+        <div class="field-row"><label class="field"><span>Количество</span><input id="bf-count" type="number" min="0" max="100" placeholder="не менять"></label>
+          <label class="field"><span>Контейнеры</span><select id="bf-type">${option('', 'не менять', '')}${TYPES.map(t => option(t, t, ''))}</select></label></div>
+        <label class="check"><input type="checkbox" id="bf-schedule">Изменить дни и время</label>
         <div class="field">${dayPicker([])}</div>
         <label class="field"><span>Желательное время</span><input id="bf-time" type="time"></label>
+        <label class="check"><input type="checkbox" id="bf-remove">Убрать этот тип отходов у выбранных площадок</label>
         <div class="field-row"><label class="field"><span>Участие в графике</span><select id="bf-active">${option('', 'не менять', '')}${option('1', 'участвуют', '')}${option('0', 'отключены', '')}</select></label>
           <label class="field"><span>Проверка на месте</span><select id="bf-verified">${option('', 'не менять', '')}${option('1', 'проверены', '')}${option('0', 'не проверены', '')}</select></label></div>`,
       actions: [
@@ -196,17 +235,28 @@ const Sites = (() => {
         { label: 'Применить', kind: 'btn-accent', run: () => {
           const data = {};
           if (val('bf-district')) data.district = val('bf-district');
+          const waste = $('bf-waste').value;
+          const stream = {};
           if (val('bf-count') !== '') {
             const n = Number(val('bf-count'));
             if (!(Number.isInteger(n) && n >= 0 && n <= 100)) return fail('Контейнеров — от 0 до 100');
-            data.containerCount = n;
+            stream.count = n;
           }
-          if ($('bf-type').value) data.containerType = $('bf-type').value;
-          if ($('bf-schedule').checked) { data.scheduleDays = pickedDays(); data.scheduleTime = val('bf-time'); }
+          if ($('bf-type').value) stream.kind = $('bf-type').value;
+          if ($('bf-schedule').checked) { stream.scheduleDays = pickedDays(); stream.scheduleTime = val('bf-time'); stream.active = true; }
+          const remove = $('bf-remove').checked;
+          if (!waste && (remove || Object.keys(stream).length)) return fail('Выберите тип отходов');
+          if (waste && !remove && !Object.keys(stream).length) return fail('Укажите, что менять у контейнеров');
           if ($('bf-active').value) data.active = $('bf-active').value === '1';
           if ($('bf-verified').value) data.verified = $('bf-verified').value === '1';
-          if (!Object.keys(data).length) return fail('Нечего менять');
-          ids.forEach(id => Data.updateSite(id, data));
+          if (!Object.keys(data).length && !waste) return fail('Нечего менять');
+          ids.forEach(id => {
+            if (Object.keys(data).length) Data.updateSite(id, data);
+            if (!waste) return;
+            const rows = streams(id);
+            const others = rows.filter(c => c.wasteTypeId !== waste);
+            Data.saveStreams(id, remove ? others : [...others, { ...rows.find(c => c.wasteTypeId === waste), wasteTypeId: waste, ...stream }]);
+          });
           s.selected.clear();
           UI.toast(`Изменено площадок: ${ids.length}`, 'ok');
           App.refresh();
@@ -233,7 +283,7 @@ const Sites = (() => {
         if (!refs.size) return fail('Ничего не выбрано');
         fresh.filter(item => refs.has(item.ref)).forEach(item => Data.addSite({
           name: item.name, address: item.name, district: item.district, lat: item.lat, lng: item.lng, geofenceRadius: item.precision === 'osm' ? 80 : 150,
-          containerCount: 0, containerType: '', scheduleDays: [], scheduleTime: '', active: true, verified: false,
+          active: true, verified: false,
           source: item.ref, notes: [item.houses && `Дома: ${item.houses}`, `Координаты: ${PRECISION[item.precision]}`].filter(Boolean).join('. ')
         }));
         UI.toast(`Добавлено площадок: ${refs.size}`, 'ok');
@@ -246,49 +296,63 @@ const Sites = (() => {
   // ─── График и автоматические наряды ───────────────────────
   const addDays = (day, n) => { const d = new Date(day + 'T12:00:00'); d.setDate(d.getDate() + n); return localDate(d); };
   const isoDay = day => new Date(day + 'T12:00:00').getDay() || 7;
-  const dueSites = day => Data.getSites().filter(x => isActive(x) && days(x).includes(isoDay(day)));
-  const coveredIds = day => new Set(Data.getOrders().filter(o => o.date === day).flatMap(o => o.sites));
+  const activeType = id => Waste.types().some(t => t.id === id && t.active !== false);
+  // Пары «площадка + тип отходов», которые надо вывезти в этот день
+  const dueStreams = (day, wasteId) => {
+    const sites = new Map(Data.getSites().filter(isActive).map(x => [x.id, x]));
+    return Data.getStreams().filter(c => c.active !== false && sites.has(c.siteId) && activeType(c.wasteTypeId) &&
+      c.scheduleDays.includes(isoDay(day)) && (!wasteId || c.wasteTypeId === wasteId)).map(c => ({ ...c, site: sites.get(c.siteId) }));
+  };
+  const dueSites = (day, wasteId) => [...new Map(dueStreams(day, wasteId).map(c => [c.siteId, c.site])).values()];
+  // наряд без типа отходов закрывает площадку по всем типам
+  const orderFor = (day, siteId, wasteId) => Data.getOrders().find(o => o.date === day && o.sites.includes(siteId) && (!wasteId || !o.wasteTypeId || o.wasteTypeId === wasteId));
+  const coveredIds = (day, wasteId) => new Set(Data.getOrders().filter(o => o.date === day && (!wasteId || !o.wasteTypeId || o.wasteTypeId === wasteId)).flatMap(o => o.sites));
 
   function renderSchedule() {
     if (!s.day) s.day = localDate();
     $('schedule-date').value = s.day;
     set('schedule-week', Array.from({ length: 7 }, (_, i) => {
       const day = addDays(localDate(), i);
-      const due = dueSites(day);
-      const covered = coveredIds(day);
-      const left = due.filter(x => !covered.has(x.id)).length;
+      const due = dueStreams(day);
+      const left = due.filter(c => !orderFor(day, c.siteId, c.wasteTypeId)).length;
       return html`<button class="day-card ${day === s.day ? 'active' : ''} tone-${!due.length ? 'idle' : left ? 'warn' : 'ok'}" data-action="pickDay" data-day-value="${day}">
         <span>${new Date(day + 'T12:00:00').toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
-        <b>${due.length}</b><span class="small">площадок · ${due.reduce((n, x) => n + (x.containerCount || 0), 0)} конт.</span>
+        <b>${due.length}</b><span class="small">вывозов · ${due.reduce((n, c) => n + (c.count || 0), 0)} конт.</span>
         <span class="small">${!due.length ? 'вывоза нет' : left ? `без наряда: ${left}` : 'всё в нарядах'}</span></button>`;
     }));
 
-    const due = dueSites(s.day);
-    const covered = coveredIds(s.day);
+    const due = dueStreams(s.day);
     const drivers = Data.getDrivers();
     const vehicles = Data.getVehicles();
-    const rows = unique(Data.getSites().map(x => x.district)).map(district => {
-      const route = Data.getRoute(district) || {};
-      const here = due.filter(x => x.district === district);
-      const left = here.filter(x => !covered.has(x.id)).length;
-      const ready = route.driverId && route.vehicleId;
-      return html`<tr><td><b>${district}</b></td><td class="num">${here.length}${left > 0 && html` <span class="muted small">(без наряда ${left})</span>`}</td>
-        <td><select data-route="driverId" data-district="${district}" aria-label="Водитель">${option('', 'Не назначен', route.driverId || '')}${drivers.map(d => option(d.id, d.name, route.driverId))}</select></td>
-        <td><select data-route="vehicleId" data-district="${district}" aria-label="Машина">${option('', 'Не назначена', route.vehicleId || '')}${vehicles.map(v => option(v.id, v.number, route.vehicleId))}</select></td>
-        <td><input type="number" class="short" min="1" max="100" value="${route.maxSites || 20}" data-route="maxSites" data-district="${district}" aria-label="Площадок в наряде"></td>
-        <td><label class="check"><input type="checkbox" data-route="auto" data-district="${district}" ${route.auto ? 'checked' : ''}>Авто</label></td>
-        <td>${ready ? UI.badge(route.auto ? 'Автоматически' : 'По кнопке', route.auto ? 'ok' : 'info') : UI.badge('Нет исполнителя', here.length ? 'bad' : 'idle')}</td></tr>`;
+    const pairs = new Map();
+    Data.getStreams().forEach(c => {
+      const site = Data.getSiteById(c.siteId);
+      if (site && activeType(c.wasteTypeId)) pairs.set(`${site.district}|${c.wasteTypeId}`, [site.district, c.wasteTypeId]);
     });
-    set('schedule-routes', rows.length ? html`<table><thead><tr><th>Участок</th><th>К вывозу</th><th>Водитель</th><th>Машина</th><th>Площадок в наряде</th><th>Ежедневно</th><th>Режим</th></tr></thead><tbody>${rows}</tbody></table>`
-      : UI.empty('route', 'Нет участков', 'Добавьте площадки в разделе «Площадки».'));
+    const rows = [...pairs.values()].sort((a, b) => a[0].localeCompare(b[0], 'ru', { numeric: true }) || Waste.typeName(a[1]).localeCompare(Waste.typeName(b[1]), 'ru')).map(([district, waste]) => {
+      const route = Data.getRoute(district, waste) || {};
+      const here = due.filter(c => c.site.district === district && c.wasteTypeId === waste);
+      const left = here.filter(c => !orderFor(s.day, c.siteId, waste)).length;
+      const car = vehicles.find(v => v.id === route.vehicleId);
+      const ready = route.driverId && car && Waste.accepts(car.wasteTypes, waste);
+      const attrs = html`data-district="${district}" data-waste="${waste}"`;
+      return html`<tr><td><b>${district}</b></td><td>${Waste.typeTag(waste)}</td><td class="num">${here.length}${left > 0 && html` <span class="muted small">(без наряда ${left})</span>`}</td>
+        <td><select data-route="driverId" ${attrs} aria-label="Водитель">${option('', 'Не назначен', route.driverId || '')}${drivers.map(d => option(d.id, d.name, route.driverId))}</select></td>
+        <td><select data-route="vehicleId" ${attrs} aria-label="Машина">${option('', 'Не назначена', route.vehicleId || '')}${vehicles.filter(v => Waste.accepts(v.wasteTypes, waste) || v.id === route.vehicleId).map(v => option(v.id, v.number, route.vehicleId))}</select></td>
+        <td><input type="number" class="short" min="1" max="100" value="${route.maxSites || 20}" data-route="maxSites" ${attrs} aria-label="Площадок в наряде"></td>
+        <td><label class="check"><input type="checkbox" data-route="auto" ${attrs} ${route.auto ? 'checked' : ''}>Авто</label></td>
+        <td>${ready ? UI.badge(route.auto ? 'Автоматически' : 'По кнопке', route.auto ? 'ok' : 'info') : UI.badge(car && !Waste.accepts(car.wasteTypes, waste) ? 'Машина не подходит' : 'Нет исполнителя', here.length ? 'bad' : 'idle')}</td></tr>`;
+    });
+    set('schedule-routes', rows.length ? html`<table><thead><tr><th>Участок</th><th>Отходы</th><th>К вывозу</th><th>Водитель</th><th>Машина</th><th>Площадок в наряде</th><th>Ежедневно</th><th>Режим</th></tr></thead><tbody>${rows}</tbody></table>`
+      : UI.empty('route', 'Графиков пока нет', 'Добавьте площадкам контейнеры и дни вывоза.'));
 
-    set('schedule-due', due.length ? html`<table><thead><tr><th>Площадка</th><th>Участок</th><th>Контейнеры</th><th>Время</th><th>Наряд</th></tr></thead><tbody>
-      ${due.map(x => {
-        const order = Data.getOrders().find(o => o.date === s.day && o.sites.includes(x.id));
-        return html`<tr><td><b>${x.name}</b></td><td>${x.district}</td><td>${containers(x) || '—'}</td><td class="num">${x.scheduleTime || '—'}</td>
+    set('schedule-due', due.length ? html`<table><thead><tr><th>Площадка</th><th>Участок</th><th>Отходы</th><th>Контейнеры</th><th>Время</th><th>Наряд</th></tr></thead><tbody>
+      ${due.map(c => {
+        const order = orderFor(s.day, c.siteId, c.wasteTypeId);
+        return html`<tr><td><b>${c.site.name}</b></td><td>${c.site.district}</td><td>${Waste.typeTag(c.wasteTypeId)}</td><td>${c.count ? `${c.count} × ${c.kind || 'тип не указан'}` : '—'}</td><td class="num">${c.scheduleTime || '—'}</td>
           <td>${order ? html`<button class="btn btn-ghost btn-sm" data-action="openOrder" data-id="${order.id}">№${order.number}</button>` : UI.badge('Без наряда', 'warn')}</td></tr>`;
       })}</tbody></table>` : UI.empty('check', 'На этот день вывоз не запланирован', 'Дни вывоза задаются в карточке площадки или групповым изменением.'));
-    $('schedule-generate').disabled = s.generating || s.day < localDate() || !due.some(x => !covered.has(x.id));
+    $('schedule-generate').disabled = s.generating || s.day < localDate() || !due.some(c => !orderFor(s.day, c.siteId, c.wasteTypeId));
   }
 
   function pickDay({ dayValue }) { s.day = dayValue; renderSchedule(); }
@@ -322,17 +386,17 @@ const Sites = (() => {
     });
     $('schedule-date').addEventListener('change', e => { if (e.target.value) { s.day = e.target.value; renderSchedule(); } });
     $('schedule-routes').addEventListener('change', e => {
-      const { route, district } = e.target.dataset;
+      const { route, district, waste } = e.target.dataset;
       if (!route) return;
       let value = e.target.type === 'checkbox' ? e.target.checked : e.target.value || null;
       if (route === 'maxSites') value = Math.min(100, Math.max(1, Math.round(Number(value)) || 20));
       const fields = { [route]: value };
       // машина водителя подставляется сама
-      if (route === 'driverId' && value && !(Data.getRoute(district) || {}).vehicleId) {
+      if (route === 'driverId' && value && !(Data.getRoute(district, waste) || {}).vehicleId) {
         const vehicle = Data.getVehicleByDriver(value);
-        if (vehicle) fields.vehicleId = vehicle.id;
+        if (vehicle && Waste.accepts(vehicle.wasteTypes, waste)) fields.vehicleId = vehicle.id;
       }
-      Data.setRoute(district, fields);
+      Data.setRoute(district, waste, fields);
       renderSchedule();
     });
   }
@@ -353,5 +417,5 @@ const Sites = (() => {
     showSite, placeSite, bulkEdit, importDirectory, pickDay, generateOrders: generate
   };
 
-  return { views, actions, init, leave, containers, dueSites, coveredIds };
+  return { views, actions, init, leave, containers, dueStreams, dueSites, coveredIds };
 })();

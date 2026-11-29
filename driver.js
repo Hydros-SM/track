@@ -93,6 +93,7 @@ const Driver = (() => {
     set('driver-hero', html`
       <div class="hero-meta"><span>Наряд №${order.number} · ${order.district}</span><span>${done + skipped} из ${list.length}</span></div>
       <h2 id="active-site-name">${title}</h2>
+      ${order.wasteTypeId && html`<p>${Waste.typeTag(order.wasteTypeId)} ${site && Sites.containers(site, order.wasteTypeId)}</p>`}
       <p class="muted">${site ? site.address : ''} <b id="active-distance"></b></p>
       <div class="progress"><i style="width:${done / total * 100}%"></i><i class="skip" style="width:${skipped / total * 100}%"></i></div>
       ${order.notes && html`<p class="muted small" style="margin-bottom:14px">${order.notes}</p>`}
@@ -110,7 +111,7 @@ const Driver = (() => {
       <ol class="stops">${order.sites.map((id, i) => {
         const st = Data.getSiteById(id);
         const v = list.find(x => x.siteId === id);
-        return Dispatcher.stopRow(i, st, v, { action: 'selectSite', id, current: id === s.siteId });
+        return Dispatcher.stopRow(i, st, v, { action: 'selectSite', id, current: id === s.siteId, waste: order.wasteTypeId });
       })}</ol>`);
     updateDistance();
   }

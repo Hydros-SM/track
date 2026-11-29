@@ -7,7 +7,8 @@ if (sbEnabled) (() => {
   const TABLES = {
     [DB_KEYS.USERS]: 'profiles', [DB_KEYS.VEHICLES]: 'vehicles', [DB_KEYS.SITES]: 'sites',
     [DB_KEYS.ORDERS]: 'orders', [DB_KEYS.VISITS]: 'visits', [DB_KEYS.VIOLATIONS]: 'violations',
-    [DB_KEYS.ROUTES]: 'district_routes'
+    [DB_KEYS.ROUTES]: 'district_routes', [DB_KEYS.TYPES]: 'waste_types', [DB_KEYS.DUMPS]: 'dumpsites',
+    [DB_KEYS.STREAMS]: 'site_containers', [DB_KEYS.HISTORY]: 'vehicle_history'
   };
   const EMAIL_DOMAIN = '@tazaqala.com'; // логин → технический email
 
@@ -32,8 +33,9 @@ if (sbEnabled) (() => {
   // ─── Чтение ───────────────────────────────────────────────
   async function readTable(table) {
     const response = await sb.from(table).select('*').order('id').limit(5000);
-    // таблицы участков нет, пока не выполнен 002_sites_schedule.sql
-    if (table === 'district_routes' && response.error && ['PGRST205', '42P01'].includes(response.error.code)) return [];
+    // этих таблиц нет, пока не выполнены обновления из папки supabase
+    const optional = ['district_routes', 'waste_types', 'dumpsites', 'site_containers', 'vehicle_history'];
+    if (optional.includes(table) && response.error && ['PGRST205', '42P01'].includes(response.error.code)) return [];
     return check(response);
   }
   async function load() {
@@ -105,11 +107,17 @@ if (sbEnabled) (() => {
     cache[DB_KEYS.VISITS] = cache[DB_KEYS.VISITS].filter(v => v.orderId !== id);
     Data._set(DB_KEYS.ORDERS, Data.getOrders().filter(o => o.id !== id));
   };
-  Data.createOrder = ({ date, district, driverId, vehicleId, sites, notes }) => enqueue(async () => {
-    const row = check(await sb.from('orders').insert({ date, district, driverId, vehicleId, sites, notes }).select().single());
+  Data.createOrder = ({ date, district, driverId, vehicleId, sites, notes, wasteTypeId }) => enqueue(async () => {
+    const row = check(await sb.from('orders').insert({ date, district, driverId, vehicleId, sites, notes, wasteTypeId }).select().single());
     cache[DB_KEYS.ORDERS].push(row);
     return row;
   });
+
+  // Контейнеры удалённой площадки удаляет сама база
+  Data.deleteSite = id => {
+    cache[DB_KEYS.STREAMS] = (cache[DB_KEYS.STREAMS] || []).filter(c => c.siteId !== id);
+    Data._set(DB_KEYS.SITES, Data.getSites().filter(s => s.id !== id));
+  };
 
   // Наряды по графику создаёт база; ежедневный запуск тоже на сервере
   Data.generateOrders = day => enqueue(async () => check(await sb.rpc('generate_orders', { day })));
